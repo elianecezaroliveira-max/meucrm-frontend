@@ -102,6 +102,7 @@
   body.dark .x-busca { color:#8696a0; } body.dark .x-busca:hover { background:#2a3942; color:#e9edef; }
   body.dark #search-x { color:#8696a0; } body.dark #search-x:hover { background:#2a3942; color:#e9edef; }
   #contacts-list { flex: 1; overflow-y: auto; }
+  #lista-mais { padding: 16px 12px 22px; text-align: center; font-size: 12.5px; color: #8696a0; cursor: pointer; } /* (v683) só um pedaço da lista vai para a tela */
   .contact-item { display: flex; align-items: center; gap: 15px; padding: 11px 15px 11px 13px; cursor: pointer; border-bottom: 1px solid #dfe3e6; transition: background 0.15s; } /* (linha entre os leads um pouco mais escura — era #f0f2f5, quase invisível no celular) */
   .contact-item:hover { background: #f5f6f6; }
   /* Conversa ABERTA fica sombreada (igual WhatsApp Web) — vale também para favoritos */
@@ -2239,15 +2240,21 @@ async function initAuth(){
   }
   window.fetch = async function(input, init){
     init = init || {};
+    let _doServidor = false;
     try{
       const u = (typeof input==='string') ? input : (input && input.url) || '';
       const base = (typeof SERVER_URL!=='undefined') ? SERVER_URL : '';
       if(_supaAuth && base && u.indexOf(base)===0){
+        _doServidor = true;
         const tok = await _getTok();
         if(tok) init.headers = Object.assign({}, init.headers, { Authorization:'Bearer '+tok });
       }
     }catch(_){}
-    return _origFetch(input, init);
+    const resp = await _origFetch(input, init);
+    // (v683) o servidor disse "sem login" (401): a sessão guardada aqui (até 60 s) está vencida — o próximo pedido já
+    // busca a sessão renovada, em vez de insistir com a velha até o minuto acabar
+    try { if (_doServidor && resp && resp.status === 401) _tokCache.ts = 0; } catch (_) {}
+    return resp;
   };
   // O Google/Supabase devolveu ERRO no endereço (login recusado, link vencido…)? Guarda o
   // motivo para mostrar na tela — antes a tela voltava só com "Faça login", sem explicação
@@ -2655,7 +2662,7 @@ window.addEventListener('load', initAuth);
 <div id="faixa-parada" style="display:none;background:#c0392b;color:#fff;font-size:13px;font-weight:700;padding:7px 14px;text-align:center;position:relative;z-index:50">⛔ PARADA GERAL: bots e gotejamento parados <span id="faixa-parada-desde" style="font-weight:500"></span> — nada é enviado. <button onclick="paradaGeral(false)" style="margin-left:10px;background:#fff;color:#c0392b;border:0;border-radius:12px;padding:3px 12px;font-weight:700;cursor:pointer;font-family:inherit">▶ Retomar</button></div>
 <!-- TOPBAR -->
 <div id="topbar">
-  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v682</span></h1>
+  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v683</span></h1>
   <span id="server-status"><span id="server-dot"></span><span id="server-url-label">não conectado</span></span>
   <button id="btn-push" onclick="enablePushNotifications()" title="Receber notificações de novas mensagens"
     style="display:none;background:#fff;color:#00806a;border:1px solid #00a884;border-radius:14px;font-weight:600;padding:4px 10px;font-size:12px"><i class=ic-bell></i> Ativar avisos</button>
@@ -3560,7 +3567,7 @@ window.addEventListener('load', initAuth);
     <label style="display:flex;align-items:center;gap:6px;color:#131c20;font-size:13px;cursor:pointer">
       <input type="checkbox" id="bot-active-check" checked /> Ativo
     </label>
-    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v682</span>
+    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v683</span>
     <button class="btn-secondary" onclick="organizeBot()" title="Reorganizar os nós automaticamente" style="margin-left:auto">Organizar</button>
     <button class="btn-primary" onclick="saveBotFlow()">Salvar</button>
   </div>
@@ -3634,7 +3641,7 @@ window.addEventListener('unhandledrejection', function (ev) {
 
 // ── ATUALIZAÇÃO AUTOMÁTICA: o app confere a cada 30s se há versão nova
 // publicada (version.txt) e se ATUALIZA SOZINHO — sem recarregar na mão.
-const APP_VER = 682;
+const APP_VER = 683;
 async function _checkAppUpdate() {
   try {
     const r = await fetch('/version.txt?_t=' + Date.now(), { cache: 'no-store' });
@@ -4562,8 +4569,17 @@ function _buscaContatos() {
   const accountId = document.getElementById('account-select').value;
   let url = SERVER_URL + '/contacts?with_messages=1';
   if (accountId) url += '&account_id=' + accountId;
-  return fetch(url).then(r => r.json());
+  // 🏷️ (v683) "NADA MUDOU": o servidor (v467) carimba a lista; aqui vai o carimbo da lista que JÁ está na memória e, se
+  // ela é a mesma, a resposta é só {igual:true} — o celular não baixa nem relê a lista inteira (1,77 MB na conta dela)
+  // a cada 3 s para descobrir que está tudo igual. Só vale para a MESMA consulta (mesmo filtro de número).
+  const se = (_listaV.url === url && _listaV.v && allContacts && allContacts.length) ? _listaV.v : '';
+  return fetch(url + (se ? '&se=' + encodeURIComponent(se) : '')).then(async r => {
+    const j = await r.json();
+    try { if (Array.isArray(j)) { const v = r.headers.get('X-Lista-V'); _listaV = { url, v: v || '' }; } } catch (_) {}
+    return j; // ({igual:true} ou erro não é lista: quem chama mantém a que tem)
+  });
 }
+let _listaV = { url: '', v: '' };
 // ── LISTA INSTANTÂNEA (igual WhatsApp): a última lista vista fica guardada no
 // aparelho e é pintada NA HORA ao abrir o app; a rede só atualiza em seguida.
 function _listaGuarda(lista) {
@@ -5193,6 +5209,21 @@ function _pintaLista(list, contacts, htmls) {
   };
   const mesmaOrdem = antigas.length === htmls.length &&
     antigas.every((el, i) => el.dataset && el.dataset.phone === String(contacts[i].phone));
+  // (v683) a lista só CRESCEU (rolou até o fim e entraram mais) ou só ENCOLHEU no fim (voltou ao topo): as linhas que
+  // já estão na tela ficam onde estão — entram as novas no fim / saem as do fim — sem desmontar nada (não corta a rolagem)
+  const _prefixo = (n) => { for (let i = 0; i < n; i++) { const el = antigas[i]; if (!el || !el.dataset || el.dataset.phone !== String(contacts[i].phone)) return false; } return true; };
+  if (!mesmaOrdem && antigas.length && antigas.length < htmls.length && _prefixo(antigas.length)) {
+    antigas.forEach((el, i) => { if (el._html === htmls[i]) return; const molde = document.createElement('div'); molde.innerHTML = htmls[i]; const nova = molde.firstElementChild; if (!nova) return; _passaFoto(el.querySelector('.contact-avatar img'), nova); nova._html = htmls[i]; el.replaceWith(nova); });
+    const tpl = document.createElement('template'); tpl.innerHTML = htmls.slice(antigas.length).join('');
+    const novas = Array.from(tpl.content.children); novas.forEach((el, k) => { el._html = htmls[antigas.length + k]; });
+    list.insertBefore(tpl.content, list.querySelector(':scope > #msg-hits'));
+    return;
+  }
+  if (!mesmaOrdem && htmls.length && antigas.length > htmls.length && _prefixo(htmls.length)) {
+    antigas.slice(htmls.length).forEach(el => el.remove());
+    antigas.slice(0, htmls.length).forEach((el, i) => { if (el._html === htmls[i]) return; const molde = document.createElement('div'); molde.innerHTML = htmls[i]; const nova = molde.firstElementChild; if (!nova) return; _passaFoto(el.querySelector('.contact-avatar img'), nova); nova._html = htmls[i]; el.replaceWith(nova); });
+    return;
+  }
   if (!mesmaOrdem) {
     // Mudou a ordem ou a quantidade: guarda as fotos antes de remontar
     const fotos = {};
@@ -5232,6 +5263,38 @@ function _digitandoDe(phone, c) {
   return _digitando[phone] || null;
 }
 let _listaPendente = null;
+// 🪟 (v683) a janela da lista de conversas (ver renderContacts)
+const _listaBase = () => { try { return _ehCelular() ? 60 : 120; } catch (_) { return 120; } };
+const _LISTA_PASSO = 80;
+let _listaTeto = 0, _listaChave = '', _listaTotal = 0, _listaCrescendo = false;
+function _listaRodape(list, mostrando, total) {
+  try {
+    if (!list || !(total > mostrando)) return;
+    const d = document.createElement('div'); d.id = 'lista-mais'; d.className = 'busca-extra';
+    d.textContent = 'Mostrando ' + mostrando.toLocaleString('pt-BR') + ' de ' + total.toLocaleString('pt-BR') + ' conversas — role para ver mais';
+    d.onclick = () => _listaMais();
+    list.insertBefore(d, list.querySelector(':scope > #msg-hits'));
+  } catch (_) {}
+}
+function _listaMais() {
+  if (!(_listaTotal > _listaTeto)) return;
+  const list = document.getElementById('contacts-list'); const topo = list ? list.scrollTop : 0;
+  _listaTeto += _LISTA_PASSO; _listaCrescendo = true;
+  try { renderContactsSmartUpdate(); } finally { _listaCrescendo = false; }
+  if (list && Math.abs(list.scrollTop - topo) > 2) list.scrollTop = topo;
+}
+(function _listaRolagem() {
+  const liga = () => {
+    const list = document.getElementById('contacts-list'); if (!list || list._janelaOn) return; list._janelaOn = true;
+    let marcado = false;
+    list.addEventListener('scroll', () => {
+      if (marcado || !(_listaTotal > _listaTeto)) return;
+      if (list.scrollTop + list.clientHeight < list.scrollHeight - 900) return; // ainda longe do fim
+      marcado = true; requestAnimationFrame(() => { marcado = false; try { _listaMais(); } catch (_) {} });
+    }, { passive: true });
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', liga); else liga();
+})();
 // Há busca ou filtro ativo na lista?
 function _listaTemFiltro() {
   try {
@@ -5372,6 +5435,7 @@ function renderContacts(contacts) {
       return new Date(b.last_message_at) - new Date(a.last_message_at);
     });
   }
+  try { const _rod = document.getElementById('lista-mais'); if (_rod) _rod.remove(); } catch (_) {} // (v683) o rodapé "Mostrando N de M" sai antes de mexer nas linhas e volta no fim
   // Buscando e nenhuma conversa com esse NOME: a lista fica só com as mensagens achadas
   if (!contacts.length && (document.getElementById('search-input')?.value || '').trim()) { _listaTrocaLinhas(list, ''); return; }
   if (!contacts.length) {
@@ -5380,6 +5444,20 @@ function renderContacts(contacts) {
       : '<div class="contact-skel"><i class="v-skel"></i><div style="flex:1"><div class="v-skel l" style="margin-bottom:8px"></div><div class="v-skel" style="width:70%"></div></div></div>'.repeat(8)); // esqueleto enquanto carrega
     return;
   }
+  // 🪟 (v683) SÓ UM PEDAÇO DA LISTA VAI PARA A TELA — ela (30/11): "O FILAZ no celular está muito lento com muitas
+  // travas… demora muito para responder aos toques". Medido na conta dela: 3.514 conversas, TODAS desenhadas (73 mil
+  // peças na tela), e a cada mensagem que chegava a lista inteira era desmontada e remontada. Num celular isso deixava a
+  // tela parada quase o tempo todo (em 15 s parada na lista, 15 s de trava; 8 s para abrir uma conversa). Agora entram
+  // as primeiras (60 no celular, 120 no computador) e, rolando até o fim, entram mais 80 por vez — a busca, os filtros
+  // e os contadores continuam olhando TODAS as conversas (eles trabalham com os dados, não com a tela).
+  const _totalLista = contacts.length;
+  const _chaveLista = (document.getElementById('search-input')?.value || '').trim() + '\u0001' + _listFilter + '\u0001' + (window._verArquivadas ? 'a' : '');
+  if (_chaveLista !== _listaChave) { _listaChave = _chaveLista; _listaTeto = _listaBase(); }                       // mudou a busca/filtro: volta ao começo
+  else if (_listaTeto > _listaBase() && list && list.scrollTop < 60 && !_listaCrescendo) _listaTeto = _listaBase(); // voltou ao topo: a tela emagrece de novo
+  if (!_listaTeto) _listaTeto = _listaBase();
+  if (_totalLista > _listaTeto) contacts = contacts.slice(0, _listaTeto);
+  _listaTotal = _totalLista;
+  const _naLista = window.matchMedia('(max-width: 768px)').matches && !document.body.classList.contains('mobile-chat-open'); // (uma vez por desenho, não por linha)
   const _htmlLinhas = contacts.map(c => {
     // Etiquetas não aparecem mais na lista de conversas — só nos detalhes do cliente
     const tagsHtml = '';
@@ -5409,7 +5487,6 @@ function renderContacts(contacts) {
     // Rascunho pendente nesta conversa? Mostra em verde, igual WhatsApp.
     // No celular, com a LISTA em cena, mostra até para a conversa "atual"
     // (ela continua marcada como aberta internamente após o voltar).
-    const _naLista = window.matchMedia('(max-width: 768px)').matches && !document.body.classList.contains('mobile-chat-open');
     if (!_dig && _drafts[c.phone] && (c.phone !== currentPhone || _naLista))
       previewHtml = `<span style="color:#00a884;font-weight:600">Rascunho: </span>${escHtml(String(_drafts[c.phone]).slice(0, 60))}`;
     // 📝 achado pela ANOTAÇÃO do lead (busca): a prévia continua sendo a última mensagem (ela: "não era para
@@ -5438,6 +5515,7 @@ function renderContacts(contacts) {
     </div>`;
   });
   _pintaLista(list, contacts, _htmlLinhas);
+  _listaRodape(list, contacts.length, _totalLista);
   _pintaLinhaArquivadas(list);
   if (window._selChats) _selPinta(); // re-render da lista mantém as seleções visíveis
   updateAppBadge(); // mantém o número no ícone do app em dia
@@ -7979,7 +8057,9 @@ function _moveLinhaContato(phone) {
     const ordem = (allContacts || []).map(c => c.phone);
     const i = ordem.indexOf(phone); if (i < 0) return false;
     let ref = null; // a primeira linha que, pela ordem nova, vem DEPOIS desta
-    for (let k = i + 1; k < ordem.length; k++) {
+    // (v683) só um pedaço da lista está na tela: se a linha vai para DEPOIS do pedaço, quem chama redesenha
+    if (_listaTotal > _listaTeto && i >= _listaTeto) return false;
+    for (let k = i + 1; k < ordem.length && k < i + 400; k++) {
       const el = lista.querySelector('.contact-swipe-wrap[data-phone="' + esc(ordem[k]) + '"]');
       if (el && el !== wrap) { ref = el; break; }
     }
