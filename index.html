@@ -2743,7 +2743,7 @@ window.addEventListener('load', initAuth);
 <div id="faixa-parada" style="display:none;background:#c0392b;color:#fff;font-size:13px;font-weight:700;padding:7px 14px;text-align:center;position:relative;z-index:50">⛔ PARADA GERAL: bots e gotejamento parados <span id="faixa-parada-desde" style="font-weight:500"></span> — nada é enviado. <button onclick="paradaGeral(false)" style="margin-left:10px;background:#fff;color:#c0392b;border:0;border-radius:12px;padding:3px 12px;font-weight:700;cursor:pointer;font-family:inherit">▶ Retomar</button></div>
 <!-- TOPBAR -->
 <div id="topbar">
-  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v686</span></h1>
+  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v687</span></h1>
   <span id="server-status"><span id="server-dot"></span><span id="server-url-label">não conectado</span></span>
   <button id="btn-push" onclick="enablePushNotifications()" title="Receber notificações de novas mensagens"
     style="display:none;background:#fff;color:#00806a;border:1px solid #00a884;border-radius:14px;font-weight:600;padding:4px 10px;font-size:12px"><i class=ic-bell></i> Ativar avisos</button>
@@ -3648,7 +3648,7 @@ window.addEventListener('load', initAuth);
     <label style="display:flex;align-items:center;gap:6px;color:#131c20;font-size:13px;cursor:pointer">
       <input type="checkbox" id="bot-active-check" checked /> Ativo
     </label>
-    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v686</span>
+    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v687</span>
     <button class="btn-secondary" onclick="organizeBot()" title="Reorganizar os nós automaticamente" style="margin-left:auto">Organizar</button>
     <button class="btn-primary" onclick="saveBotFlow()">Salvar</button>
   </div>
@@ -3722,7 +3722,7 @@ window.addEventListener('unhandledrejection', function (ev) {
 
 // ── ATUALIZAÇÃO AUTOMÁTICA: o app confere a cada 30s se há versão nova
 // publicada (version.txt) e se ATUALIZA SOZINHO — sem recarregar na mão.
-const APP_VER = 686;
+const APP_VER = 687;
 async function _checkAppUpdate() {
   try {
     const r = await fetch('/version.txt?_t=' + Date.now(), { cache: 'no-store' });
@@ -7078,6 +7078,72 @@ function abrirEncaminhar(ids) {
   setTimeout(() => { const i = document.getElementById('fw-busca'); if (i) i.focus(); }, 60);
 }
 function fecharEncaminhar() { const ov = document.getElementById('fw-overlay'); if (ov) ov.remove(); }
+// 🔗 (v687) JUNTAR A CONVERSA DO WHATSAPP DO PC "SEM NÚMERO" COM O LEAD QUE JÁ ESTÁ NO FILAZ — ela (30/11): "Não tem como
+// você unificar em um só chat o lead que tem o mesmo número? Pois eu tenho dois chats do mesmo cliente, um pelo PC e
+// outro pelo API" / "eu quero que o nome que estava no FILAZ não seja alterado". Contato salvo na agenda aparece no
+// WhatsApp do PC só pelo nome: o FILAZ não sabe o telefone e a conversa fica à parte. Aqui ela escolhe o lead UMA vez:
+// as mensagens passam para a conversa dele, o nome do FILAZ fica, e o que chegar depois pelo PC cai no mesmo chat.
+const _ehFonePcInterno = f => /^0000\d{12}$/.test(String(f || ''));
+let _pcjDe = null;
+function pcJuntarAbrir(phone) {
+  if (!_ehFonePcInterno(phone)) return;
+  _pcjDe = String(phone);
+  const c = (allContacts || []).find(x => x.phone === _pcjDe) || {};
+  const nomePC = String(c.name || '').trim();
+  let ov = document.getElementById('pcj-overlay');
+  if (!ov) { ov = document.createElement('div'); ov.id = 'pcj-overlay'; document.body.appendChild(ov); }
+  ov.style.cssText = 'position:fixed;inset:0;background:rgba(11,20,26,.55);z-index:9500;display:flex;align-items:center;justify-content:center;padding:16px';
+  ov.innerHTML = '<div id="pcj-box" style="background:#fff;border-radius:12px;width:min(460px,100%);max-height:82vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 12px 40px rgba(0,0,0,.35)">'
+    + '<div style="display:flex;align-items:center;gap:8px;padding:14px 16px;border-bottom:1px solid #e9edef">'
+    + '<b style="flex:1;font-size:15px;color:#131c20">Juntar com um lead do FILAZ</b>'
+    + '<span onclick="pcJuntarFechar()" style="cursor:pointer;font-size:20px;color:#667781">✕</span></div>'
+    + '<div id="pcj-texto" style="padding:10px 16px 2px;font-size:13px;color:#54656f;line-height:1.45">A conversa <b>' + escHtml(nomePC || 'sem nome') + '</b> veio do WhatsApp do PC sem número. Escolha o lead que é este cliente: as mensagens passam para a conversa dele e <b>o nome do FILAZ fica</b>.</div>'
+    + '<div style="padding:8px 14px 6px"><input id="pcj-busca" placeholder="Buscar o lead pelo nome ou número…" oninput="_pcjLista()" '
+    + 'style="width:100%;box-sizing:border-box;padding:9px 12px;border:1px solid #e9edef;border-radius:9px;font-size:16px;font-family:inherit;outline:none"></div>'
+    + '<div id="pcj-lista" style="flex:1;overflow-y:auto;padding:0 8px 12px"></div></div>';
+  ov.onclick = (e) => { if (e.target === ov) pcJuntarFechar(); };
+  // já começa procurando pelo primeiro nome da conversa do PC (ela troca se quiser)
+  const prim = nomePC.split(/\s+/)[0] || '';
+  const i = document.getElementById('pcj-busca'); if (i && prim && !/\d/.test(prim)) i.value = prim;
+  _pcjLista();
+  if (!_ehCelular()) setTimeout(() => { const b = document.getElementById('pcj-busca'); if (b) { b.focus(); b.select(); } }, 60);
+}
+function pcJuntarFechar() { const ov = document.getElementById('pcj-overlay'); if (ov) ov.remove(); _pcjDe = null; }
+const _pcjSemAcento = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+function _pcjLista() {
+  const el = document.getElementById('pcj-lista'); if (!el) return;
+  const q = _pcjSemAcento(document.getElementById('pcj-busca')?.value || '').trim();
+  const qd = q.replace(/\D/g, '');
+  const lista = (allContacts || [])
+    .filter(c => c && c.phone && !_ehFonePcInterno(c.phone))
+    .filter(c => !q || _pcjSemAcento(c.name).includes(q) || (qd.length >= 3 && String(c.phone).replace(/\D/g, '').includes(qd)))
+    .slice(0, 80);
+  el.innerHTML = lista.length
+    ? lista.map(c => '<div class="cm-item pcj-item" data-phone="' + escHtml(String(c.phone)) + '" style="display:flex;align-items:center;border-radius:8px;gap:10px" onclick="_pcjEscolhe(\'' + escHtml(String(c.phone)) + '\')">'
+        + '<i class=ic-user></i><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + escHtml(_nomeOuTel(c.name, c.phone)) + '</span>'
+        + '<span style="font-size:11px;color:#8696a0">' + escHtml(fmtPhoneBR(c.phone)) + '</span></div>').join('')
+    : '<div style="padding:18px;color:#8696a0;font-size:13px;text-align:center">Nenhum lead com esse nome ou número. Apague a busca e procure pelo telefone.</div>';
+}
+async function _pcjEscolhe(para) {
+  const de = _pcjDe; if (!de) return;
+  const cDe = (allContacts || []).find(x => x.phone === de) || {}, cPara = (allContacts || []).find(x => x.phone === para) || {};
+  const ok = await vConfirm({ titulo: 'Juntar as duas conversas?', confirmar: 'Juntar',
+    texto: 'As mensagens de "' + (cDe.name || 'WhatsApp do PC') + '" (WhatsApp do PC) passam para a conversa de "' + _nomeOuTel(cPara.name, para) + '" · ' + fmtPhoneBR(para) + '.\n\nO nome, a etapa e o número de envio do lead ficam como estão no FILAZ. A conversa separada do PC some, e o que chegar depois pelo WhatsApp do PC desse contato cai no mesmo chat.' });
+  if (!ok) return;
+  try {
+    const r = await fetch(SERVER_URL + '/pc/juntar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ de, para }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.success) { showToast('Não consegui juntar: ' + (d.error || 'tente de novo'), 'err', 9000); return; }
+    pcJuntarFechar();
+    // a conversa separada sai da lista na hora; a do lead abre com tudo junto
+    allContacts = (allContacts || []).filter(x => x.phone !== de);
+    try { _msgsCacheLimpa && _msgsCacheLimpa(de); } catch (_) {}
+    showToast('Conversas juntadas' + (d.movidas ? ' — ' + d.movidas + ' mensagem' + (d.movidas === 1 ? '' : 's') + ' passaram para "' + _nomeOuTel(cPara.name, para) + '"' : ''), 'ok', 6000);
+    try { await loadContacts(true); } catch (_) {}
+    const alvo = (allContacts || []).find(x => x.phone === (d.phone || para)) || cPara;
+    if (currentPhone === de || !currentPhone) { try { await selectContact(d.phone || para, alvo.name, alvo.account_id); } catch (_) {} }
+  } catch (e) { showToast('Não consegui juntar: ' + (e.message || e), 'err', 9000); }
+}
 function _fwLista() {
   const el = document.getElementById('fw-lista'); if (!el) return;
   const q = (document.getElementById('fw-busca')?.value || '').toLowerCase().trim();
@@ -7854,6 +7920,7 @@ function openContactMenu(ev, phone) {
     `<div class="cm-item" onclick="togglePin('${phone}');closeContactMenu()">${c && c.pinned ? '<i class=ic-pin></i> Desafixar do topo' : '<i class=ic-pin></i> Fixar no topo'}</div>` +
     `<div class="cm-item" onclick="toggleMute('${phone}');closeContactMenu()">${c && c.muted ? '<i class=ic-bell></i> Reativar notificações' : '<i class=ic-mute></i> Silenciar conversa'}</div>` +
     `<div class="cm-item" onclick="closeContactMenu();passarConversa('${phone}')"><i class=ic-users></i> Passar para…${c && c.responsavel ? ' <span style="color:#8696a0;font-size:11px">(' + escHtml(_nomeAutor(c.responsavel)) + ')</span>' : ''}</div>` +
+    (_ehFonePcInterno(phone) ? `<div class="cm-item" id="cm-pc-juntar" onclick="closeContactMenu();pcJuntarAbrir('${phone}')"><i class=ic-users></i> Juntar com um lead do FILAZ</div>` : '') +
     `<div class="cm-item" onclick="closeContactMenu();exportarConversaPdf('${phone}')"><i class=ic-doc></i> Exportar conversa (PDF)</div>` +
     `<div class="cm-item" onclick="closeContactMenu();toggleArquivar('${phone}')"><i class=ic-folder></i> ${c && c.archived ? 'Desarquivar conversa' : 'Arquivar conversa'}</div>` +
     `<div class="cm-item" style="color:${c && c.blocked ? '#00806a' : '#c0392b'}" onclick="closeContactMenu();toggleBloqueio('${phone}')"><i class=ic-lock></i> ${c && c.blocked ? 'Desbloquear contato' : 'Bloquear contato'}</div>` +
@@ -9841,6 +9908,7 @@ async function renderLeadPanel(phone){
             <span style="font-size:15px;color:#131c20;font-weight:500">${escHtml(telShow)}</span>
             <button class="lp-mini" onclick="lpCopy('${escHtml(telShow)}', this)">Copiar</button>
           </div>`}
+      ${_ehFonePcInterno(phone) ? `<button class="lp-mini" id="lp-pc-juntar" style="margin-top:8px;width:100%;padding:8px 10px;font-size:13px" onclick="pcJuntarAbrir('${phone}')" title="Este cliente já tem conversa no FILAZ pelo número oficial? Junte as duas: o nome do FILAZ fica">🔗 Juntar com um lead do FILAZ</button>` : ''}
     </div>
     <div class="lp-section">
       <div class="lp-label">E-mail</div>
@@ -10583,6 +10651,7 @@ function _ensurePresenceWatch() {
       }
       el.classList.remove('janela-conta'); // QR: presença (online/digitando) aparece normal
       // 💻 (v658) conta PC: sai pelo WhatsApp instalado no PC — o assistente só envia com a conversa aberta lá
+      if (acc.pc && _ehFonePcInterno(currentPhone)) { el.innerHTML = 'WhatsApp do PC — para enviar daqui, deixe esta conversa aberta lá · <a id="hd-pc-juntar" href="#" onclick="event.preventDefault();event.stopPropagation();pcJuntarAbrir(\'' + currentPhone + '\')" style="color:#027eb5;font-weight:600">juntar com um lead do FILAZ</a>'; el.style.color = '#54656f'; el.style.display = 'block'; return; }
       if (acc.pc) { el.textContent = 'WhatsApp do PC — para enviar daqui, deixe esta conversa aberta lá'; el.style.color = '#54656f'; el.style.display = 'block'; return; }
       const r = await fetch(SERVER_URL + '/presence?phone=' + encodeURIComponent(currentPhone) + '&account_id=' + encodeURIComponent(_accIdSel || currentAccountId));
       const d = await r.json();
