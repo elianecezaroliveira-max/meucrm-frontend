@@ -429,6 +429,10 @@
   #no-chat p { font-size: 20px; font-weight: 300; color: #41525d; margin: 0; }
   #no-chat span { max-width: 380px; line-height: 1.5; }
   #lp-notes { min-height: 110px !important; max-height: 50vh !important; }
+  .kanban-mais { flex: 0 0 auto; display: block; width: 100%; margin: 2px 0 6px; padding: 9px 8px; border: 1px dashed #c5ccd1; border-radius: 10px; background: transparent; color: #54656f; font-size: 12px; font-weight: 600; cursor: pointer; text-align: center; }
+  .kanban-mais:hover { background: #e9edef; }
+  body.dark .kanban-mais { border-color: #3b4a54; color: #aebac1; }
+  body.dark .kanban-mais:hover { background: #2a3942; }
   .kanban-empty { margin: 8px 4px; padding: 22px 10px; border: 2px dashed #e1e6ea; border-radius: 10px; color: #a3adb5; font-size: 12px; text-align: center; pointer-events: none; }
   .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 60px 20px; color: #667781; text-align: center; }
   .empty-state .es-ico { width: 72px; height: 72px; border-radius: 50%; background: #f0f2f5; display: flex; align-items: center; justify-content: center; font-size: 34px; margin-bottom: 4px; }
@@ -2232,8 +2236,16 @@ async function initAuth(){
   const _origFetch = window.fetch.bind(window);
   window.__fetchOriginal = _origFetch;
   let _tokCache = { tok: null, ts: 0 };
+  // (v686) a sessão traz a hora em que vence: guardar por 60 s uma sessão que vence em 10 s fazia o pedido sair com ela
+  // já vencida — e o servidor respondia como se não houvesse login
+  const _tokExp = (t) => { try { return Number(JSON.parse(atob(String(t).split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).exp) || 0; } catch (_) { return 0; } };
+  function _tokNoFim(){
+    if (!_tokCache.tok) return false;
+    if (_tokCache.exp === undefined) _tokCache.exp = _tokExp(_tokCache.tok);
+    return !!_tokCache.exp && Date.now() / 1000 > _tokCache.exp - 15 && Date.now() - _tokCache.ts > 5000;
+  }
   async function _getTok(){
-    if (_tokCache.tok && Date.now() - _tokCache.ts < 60000) return _tokCache.tok;
+    if (_tokCache.tok && Date.now() - _tokCache.ts < 60000 && !_tokNoFim()) return _tokCache.tok;
     // Sem token (renovação falhando): cada chamada ao servidor pedia OUTRA renovação ao
     // Supabase — dezenas por minuto. Isso esbarra no limite de pedidos dele, e o limite
     // derrubava o login. Agora espera 5 s entre uma tentativa e outra.
@@ -2248,22 +2260,81 @@ async function initAuth(){
     })();
     try { return await _tokCache.pedindo; } finally { _tokCache.pedindo = null; }
   }
+  // 🔑 (v686) SESSÃO VENCIDA NÃO VIRA TELA VAZIA. Quando o navegador volta de um tempo parado, a sessão está vencida (ou
+  // ainda renovando) por alguns instantes. Antes o pedido saía assim mesmo — com a sessão velha ou sem sessão — e o
+  // servidor respondia "lista vazia": "Nenhuma conversa", "Nenhuma tarefa", conta sem números… Agora:
+  //  • sem sessão carregada, mas com sessão GUARDADA neste aparelho (está renovando): o pedido espera alguns segundos
+  //    por ela; se não vier, NEM SAI (não existe mais pedido "de ninguém");
+  //  • o servidor barrou na porta por sessão vencida (401 com sem_login — nada foi feito): se era uma LEITURA, busca a
+  //    sessão renovada e repete sozinho, uma vez. Ação (enviar, salvar, apagar) NUNCA é repetida sozinha;
+  //  • leitura que continua sem sessão volta como "falha de conexão" — todo carregador já sabe lidar com isso mantendo
+  //    o que está na tela, em vez de trocar por uma lista vazia.
+  const _ROTA_LIVRE = /\/(versao|meu-acesso|auth-handoff|solicitar-acesso|teste-gratis)(\?|\/|$)/;
+  const _temGuardada = () => { try { return _sessaoGuardada() && !_gateDesistiu; } catch (_) { return false; } };
+  let _renov = { p: null, em: 0 };
+  function _renovaSessao(){ // uma por vez e no máximo uma a cada 10 s (o Supabase limita os pedidos de renovação)
+    if (_renov.p) return _renov.p;
+    if (Date.now() - _renov.em < 10000) return Promise.resolve(null);
+    _renov.em = Date.now();
+    _renov.p = (async () => {
+      try { const r = await _supaAuth.auth.refreshSession(); const n = (r && r.data && r.data.session && r.data.session.access_token) || null; if (n) _tokCache = { tok: n, ts: Date.now() }; return n; }
+      catch (_) { return null; } finally { _renov.p = null; }
+    })();
+    return _renov.p;
+  }
+  async function _esperaTok(ms, recusado){
+    const fim = Date.now() + ms;
+    for (;;) {
+      if (recusado && _tokCache.tok === recusado) _tokCache.ts = 0; // a que eu tenho foi recusada: pergunta de novo ao login
+      let t = null; try { t = await _getTok(); } catch (_) {}
+      if (t && t !== recusado) return t;
+      // o login renova sozinho quando a sessão vence; se ele insiste na mesma que o servidor recusou, pede a renovação
+      if (t && recusado) { const n = await _renovaSessao(); if (n && n !== recusado) return n; }
+      if (Date.now() >= fim) return null;
+      await new Promise(r => setTimeout(r, 700));
+    }
+  }
+  const _ESPERA_SESSAO = () => (window._ESPERA_SESSAO_MS >= 0 ? window._ESPERA_SESSAO_MS : 4000);
+  const _semSessao = (metodo, msg) => {
+    window._semSessaoVezes = (window._semSessaoVezes || 0) + 1;
+    if (metodo === 'GET') throw new TypeError('sem sessão: ' + msg);
+    return new Response(JSON.stringify({ error: msg, sem_login: true, local: true }), { status: 401, headers: { 'Content-Type': 'application/json' } });
+  };
   window.fetch = async function(input, init){
     init = init || {};
-    let _doServidor = false;
+    let _doServidor = false, _tok = null, _url = '', _metodo = 'GET', _parar = null;
     try{
-      const u = (typeof input==='string') ? input : (input && input.url) || '';
+      _url = (typeof input==='string') ? input : (input && input.url) || '';
+      _metodo = String(init.method || (input && input.method) || 'GET').toUpperCase();
       const base = (typeof SERVER_URL!=='undefined') ? SERVER_URL : '';
-      if(_supaAuth && base && u.indexOf(base)===0){
+      if(_supaAuth && base && _url.indexOf(base)===0){
         _doServidor = true;
-        const tok = await _getTok();
-        if(tok) init.headers = Object.assign({}, init.headers, { Authorization:'Bearer '+tok });
+        _tok = await _getTok();
+        if (!_tok && _temGuardada() && !_ROTA_LIVRE.test(_url)) {
+          _tok = await _esperaTok(_ESPERA_SESSAO());
+          if (!_tok && _temGuardada()) _parar = 'A sessão ainda não carregou. Tente de novo em instantes.';
+        }
+        if(_tok) init.headers = Object.assign({}, init.headers, { Authorization:'Bearer '+_tok });
       }
     }catch(_){}
-    const resp = await _origFetch(input, init);
-    // (v683) o servidor disse "sem login" (401): a sessão guardada aqui (até 60 s) está vencida — o próximo pedido já
-    // busca a sessão renovada, em vez de insistir com a velha até o minuto acabar
-    try { if (_doServidor && resp && resp.status === 401) _tokCache.ts = 0; } catch (_) {}
+    if (_parar) return _semSessao(_metodo, _parar);
+    let resp = await _origFetch(input, init);
+    if (_doServidor && resp && resp.status === 401) {
+      let naPorta = false;
+      try {
+        _tokCache.ts = 0; // (v683) a sessão guardada aqui (até 60 s) está vencida: o próximo pedido já busca a renovada
+        const j = await resp.clone().json(); naPorta = !!(j && j.sem_login);
+      } catch (_) {}
+      if (naPorta && _metodo === 'GET' && _tok && _temGuardada() && !_ROTA_LIVRE.test(_url)) {
+        let novo = null; try { novo = await _esperaTok(_ESPERA_SESSAO(), _tok); } catch (_) {}
+        if (novo && typeof input === 'string') {
+          resp = await _origFetch(input, Object.assign({}, init, { headers: Object.assign({}, init.headers, { Authorization: 'Bearer ' + novo }) }));
+          naPorta = false;
+          if (resp.status === 401) { try { const j2 = await resp.clone().json(); naPorta = !!(j2 && j2.sem_login); } catch (_) {} }
+        }
+        if (naPorta && _temGuardada()) return _semSessao('GET', 'o servidor não reconheceu a sessão');
+      }
+    }
     return resp;
   };
   // O Google/Supabase devolveu ERRO no endereço (login recusado, link vencido…)? Guarda o
@@ -2672,7 +2743,7 @@ window.addEventListener('load', initAuth);
 <div id="faixa-parada" style="display:none;background:#c0392b;color:#fff;font-size:13px;font-weight:700;padding:7px 14px;text-align:center;position:relative;z-index:50">⛔ PARADA GERAL: bots e gotejamento parados <span id="faixa-parada-desde" style="font-weight:500"></span> — nada é enviado. <button onclick="paradaGeral(false)" style="margin-left:10px;background:#fff;color:#c0392b;border:0;border-radius:12px;padding:3px 12px;font-weight:700;cursor:pointer;font-family:inherit">▶ Retomar</button></div>
 <!-- TOPBAR -->
 <div id="topbar">
-  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v685</span></h1>
+  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v686</span></h1>
   <span id="server-status"><span id="server-dot"></span><span id="server-url-label">não conectado</span></span>
   <button id="btn-push" onclick="enablePushNotifications()" title="Receber notificações de novas mensagens"
     style="display:none;background:#fff;color:#00806a;border:1px solid #00a884;border-radius:14px;font-weight:600;padding:4px 10px;font-size:12px"><i class=ic-bell></i> Ativar avisos</button>
@@ -3577,7 +3648,7 @@ window.addEventListener('load', initAuth);
     <label style="display:flex;align-items:center;gap:6px;color:#131c20;font-size:13px;cursor:pointer">
       <input type="checkbox" id="bot-active-check" checked /> Ativo
     </label>
-    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v685</span>
+    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v686</span>
     <button class="btn-secondary" onclick="organizeBot()" title="Reorganizar os nós automaticamente" style="margin-left:auto">Organizar</button>
     <button class="btn-primary" onclick="saveBotFlow()">Salvar</button>
   </div>
@@ -3651,7 +3722,7 @@ window.addEventListener('unhandledrejection', function (ev) {
 
 // ── ATUALIZAÇÃO AUTOMÁTICA: o app confere a cada 30s se há versão nova
 // publicada (version.txt) e se ATUALIZA SOZINHO — sem recarregar na mão.
-const APP_VER = 685;
+const APP_VER = 686;
 async function _checkAppUpdate() {
   try {
     const r = await fetch('/version.txt?_t=' + Date.now(), { cache: 'no-store' });
@@ -4959,8 +5030,7 @@ async function exportarLeads() {
   let phones = [];
   if (typeof _pipeSelMode !== 'undefined' && _pipeSelMode && selectedLeads && selectedLeads.size) phones = [...selectedLeads];
   else {
-    const sel = pipelineView === 'list' ? '#pipeline-list .plist-row' : '.kanban-card';
-    phones = Array.from(document.querySelectorAll(sel)).map(c => c.dataset.phone).filter(Boolean);
+    phones = _pipeVisiveis(); // (v686) todos os que passam no filtro — não só os cartões desenhados
   }
   const btn = document.getElementById('btn-export-leads');
   const t0 = btn ? btn.textContent : '';
@@ -18708,6 +18778,7 @@ let _pipelineCarregou = false; // só depois da 1ª resposta do servidor a tela 
 async function loadPipeline() {
   const board = document.getElementById('kanban-board');
   _pipelineCarregou = false;
+  _pipeTeto = {}; _pipeListaTeto = 0; // (v686) abriu o Pipeline: cada coluna volta a desenhar só o começo
   if (board) board.innerHTML = '<div style="padding:24px;color:#667781;font-size:14px">Carregando leads...</div>';
   const lst = document.getElementById('pipeline-list'); if (lst && !lst.querySelector('.plist-row')) lst.innerHTML = '<div style="padding:24px;color:#667781;font-size:14px">Carregando leads...</div>';
   const pcnt = document.getElementById('pipeline-count'); if (pcnt) pcnt.textContent = 'Carregando…';
@@ -18724,8 +18795,9 @@ async function loadPipeline() {
     pipelineStages = Array.isArray(_st) ? _st : [];
     pipelineContacts = Array.isArray(_ct) ? _ct : [];
     _pipelineCarregou = true;
+    const _porFone = new Map((Array.isArray(allContacts) ? allContacts : []).map(c => [c.phone, c])); // (v686) antes: a lista inteira varrida para CADA lead
     (pipelineContacts || []).forEach(pc => {
-      const ac = (Array.isArray(allContacts) ? allContacts : []).find(c => c.phone === pc.phone);
+      const ac = _porFone.get(pc.phone);
       if (ac) pc.tags = ac.tags;
     });
     _pipeEstadoRestaura(); // o app recarregou no meio? ticados e filtro voltam
@@ -19492,6 +19564,7 @@ function renderPipelineList(contacts) {
   contacts.forEach(_pipeRank); // quem ainda não tem posição ganha agora, na ordem em que chegou
   const rows = [...contacts].sort((a, b) =>
     ((stPos[a.stage_id] ?? 999) - (stPos[b.stage_id] ?? 999)) || _pipeOrdemFixa(a, b));
+  _pipeDados.lista = rows; _pipeDados.stName = stName; // (v686) a seleção conta pelos DADOS, não pelas linhas desenhadas
   if (!rows.length) { el.innerHTML = '<div style="padding:24px;color:#667781;font-size:14px">' + (_pipelineCarregou ? 'Nenhum lead encontrado.' : 'Carregando leads...') + '</div>'; return; }
   const allSel = rows.length > 0 && rows.every(c => selectedLeads.has(c.phone));
   const header = `<div class="plist-head">
@@ -19501,18 +19574,33 @@ function renderPipelineList(contacts) {
     <span class="plist-h-stage">Etapa</span>
     <span class="plist-h-tags">Tags</span>
   </div>`;
-  const body = rows.map(c => {
-    const tags = (c.tags || []).slice(0, 3).map((t) => `<span class="tag-chip ${_tagCor(t)}" style="font-size:10px;padding:1px 6px">${escHtml(t)}</span>`).join('');
-    const sel = selectedLeads.has(c.phone);
-    return `<div class="plist-row${sel ? ' sel' : ''}" data-phone="${c.phone}">
+  // 🪶 (v686) só um pedaço entra na tela; o resto entra ao rolar (a conta dela tem milhares de leads)
+  const teto = Math.min(rows.length, Math.max(_pipeListaBase(), _pipeListaTeto || 0)); _pipeListaTeto = teto;
+  const rolagem = el.scrollTop;
+  el.innerHTML = header + rows.slice(0, teto).map(_plistLinhaHTML).join('') + _plistRodapeHTML(teto, rows.length);
+  if (rolagem) el.scrollTop = rolagem;
+  if (!el._rolOn) { el._rolOn = true; el.addEventListener('scroll', () => { if (el.scrollTop + el.clientHeight > el.scrollHeight - 700) _pipeListaMais(); }, { passive: true }); }
+}
+function _plistLinhaHTML(c) {
+  const stName = _pipeDados.stName || {};
+  const tags = (c.tags || []).slice(0, 3).map((t) => `<span class="tag-chip ${_tagCor(t)}" style="font-size:10px;padding:1px 6px">${escHtml(t)}</span>`).join('');
+  const sel = selectedLeads.has(c.phone);
+  return `<div class="plist-row${sel ? ' sel' : ''}" data-phone="${c.phone}">
       <span class="plist-check"><input type="checkbox" ${sel ? 'checked' : ''} onclick="event.stopPropagation();togglePipelineListSel('${c.phone}',this.checked)"></span>
       <span class="plist-c-name" onclick="openLeadChat('${_jsAttr(c.phone)}','${_jsAttr(c.name || '')}','${_jsAttr(c.account_id || '')}')">${escHtml(_nomeOuTel(c.name, c.phone))}</span>
       <span class="plist-c-phone">${formatPhone(c.phone)}</span>
       <span class="plist-c-stage"><span class="plist-stage">${escHtml(stName[c.stage_id] || 'Sem etapa')}</span></span>
       <span class="plist-c-tags">${tags}</span>
     </div>`;
-  }).join('');
-  el.innerHTML = header + body;
+}
+const _plistRodapeHTML = (mostrando, total) => mostrando < total ? `<button type="button" id="plist-mais" class="kanban-mais" onclick="_pipeListaMais()">Mostrando ${mostrando} de ${total} · mostrar mais</button>` : '';
+function _pipeListaMais() {
+  const el = document.getElementById('pipeline-list'); const rows = _pipeDados.lista || []; if (!el) return;
+  const tem = Math.min(rows.length, _pipeListaTeto || 0); if (tem >= rows.length) return;
+  const novo = Math.min(rows.length, tem + _PIPE_PASSO * 2); _pipeListaTeto = novo;
+  const rod = document.getElementById('plist-mais'); const html = rows.slice(tem, novo).map(_plistLinhaHTML).join('');
+  if (rod) { rod.insertAdjacentHTML('beforebegin', html); rod.remove(); } else el.insertAdjacentHTML('beforeend', html);
+  el.insertAdjacentHTML('beforeend', _plistRodapeHTML(novo, rows.length));
 }
 function togglePipelineListSel(phone, on) {
   if (on) selectedLeads.add(phone); else selectedLeads.delete(phone);
@@ -19521,6 +19609,8 @@ function togglePipelineListSel(phone, on) {
   if (row) row.classList.toggle('sel', on);
 }
 function toggleAllPipelineList(on) {
+  // (v686) vale para TODOS os leads da lista (com o filtro ativo), inclusive os que ainda não foram desenhados
+  (_pipeDados.lista || []).forEach(c => { if (on) selectedLeads.add(c.phone); else selectedLeads.delete(c.phone); });
   document.querySelectorAll('#pipeline-list .plist-row').forEach(r => {
     const p = r.dataset.phone; if (!p) return;
     if (on) selectedLeads.add(p); else selectedLeads.delete(p);
@@ -19582,11 +19672,36 @@ function _pipeOrdemFixa(a, b){
   if (ra !== rb) return ra - rb;
   return String(a.phone).localeCompare(String(b.phone));
 }
+// 🪶 (v686) PIPELINE LEVE — ela escolheu (30/11) deixar o Pipeline leve como a lista de conversas ficou na v683. Uma
+// coluna dela tem 690 leads e a conta inteira, milhares: TODOS os cartões eram desenhados (e redesenhados a cada
+// marcação, filtro ou lead movido), cada um com três "ouvintes" próprios. Agora cada coluna desenha só o começo
+// (60 no computador, 40 no celular) e o resto entra ao ROLAR a coluna (ou no botão "mostrar mais"); a Lista, idem.
+// O que NÃO muda: o número no topo da coluna, os filtros, e toda SELEÇÃO ("selecionar todos", "os 100 primeiros/
+// últimos", a coluna inteira, exportar) — ela conta pelos DADOS (_pipeDados), não pelos cartões que estão desenhados.
+const _pipeBase = () => { try { return _ehCelular() ? 40 : 60; } catch (_) { return 60; } };
+const _pipeListaBase = () => { try { return _ehCelular() ? 80 : 150; } catch (_) { return 150; } };
+const _PIPE_PASSO = 80;
+let _pipeTeto = {};      // por coluna: quantos cartões estão desenhados (cresce ao rolar; volta ao começo ao abrir o Pipeline)
+let _pipeListaTeto = 0;  // o mesmo, para a visão em Lista
+let _pipeDados = { cols: {}, lista: [], stName: {} }; // o que o último desenho recebeu (já filtrado e na ordem da tela)
+const _pipeRodapeHTML = (stageId, mostrando, total) => `<button type="button" class="kanban-mais" onclick="event.stopPropagation();_pipeMais('${stageId}')">Mostrando ${mostrando} de ${total} · mostrar mais</button>`;
+function _pipeMais(stageId) {
+  const div = document.getElementById('cards-' + stageId); if (!div) return;
+  const todos = _pipeDados.cols[stageId] || [];
+  const tem = Math.min(todos.length, Math.max(_pipeBase(), _pipeTeto[stageId] || 0)); if (tem >= todos.length) return;
+  const novo = Math.min(todos.length, tem + _PIPE_PASSO); _pipeTeto[stageId] = novo;
+  const rod = div.querySelector('.kanban-mais'); const html = todos.slice(tem, novo).map(c => cardHTML(c)).join('');
+  if (rod) { rod.insertAdjacentHTML('beforebegin', html); rod.remove(); } else div.insertAdjacentHTML('beforeend', html);
+  if (novo < todos.length) div.insertAdjacentHTML('beforeend', _pipeRodapeHTML(stageId, novo, todos.length));
+}
 function renderKanbanWith(contacts) {
   const board = document.getElementById('kanban-board');
   if (!board) return;
   contacts.forEach(_pipeRank);
   contacts = [...contacts].sort(_pipeOrdemFixa); // posição fixa também nas colunas
+  // (v686) redesenhar não devolve as colunas ao topo nem o quadro ao começo
+  const _rolX = board.scrollLeft, _rolY = {};
+  board.querySelectorAll('.kanban-cards').forEach(d => { if (d.scrollTop) _rolY[d.id] = d.scrollTop; });
 
   // Agrupa contatos por stage
   const byStage = {};
@@ -19598,6 +19713,7 @@ function renderKanbanWith(contacts) {
     else byStage['__none__'].push(c);
   });
 
+  _pipeDados.cols = byStage;
   board.innerHTML = '';
 
   // Coluna "Sem status" (leads sem stage)
@@ -19608,6 +19724,7 @@ function renderKanbanWith(contacts) {
 
   allStages.forEach(stage => {
     const cards = byStage[stage.id] || [];
+    const teto = Math.min(cards.length, Math.max(_pipeBase(), _pipeTeto[stage.id] || 0));
     const col = document.createElement('div');
     col.className = 'kanban-col';
     col.dataset.stageId = stage.id;
@@ -19623,7 +19740,7 @@ function renderKanbanWith(contacts) {
         ${!stage.fixed ? `<button class="kanban-col-del" onclick="event.stopPropagation();abrirMenuColuna(event,'${stage.id}')" title="Opções da coluna">⋯</button>` : '<button class="kanban-col-del" style="visibility:hidden" tabindex="-1">⋯</button>'}
       </div>
       <div class="kanban-cards" id="cards-${stage.id}">
-        ${cards.length ? cards.map(c => cardHTML(c)).join('') : '<div class="kanban-empty">Arraste leads para cá</div>'}
+        ${cards.length ? cards.slice(0, teto).map(c => cardHTML(c)).join('') + (teto < cards.length ? _pipeRodapeHTML(stage.id, teto, cards.length) : '') : '<div class="kanban-empty">Arraste leads para cá</div>'}
       </div>
     `;
     board.appendChild(col);
@@ -19676,23 +19793,28 @@ function renderKanbanWith(contacts) {
       if (dragPhone) moveCard(dragPhone, stage.id);
     });
 
-    // Drag em cada card
-    col.querySelectorAll('.kanban-card').forEach(card => {
-      card.addEventListener('dragstart', (e) => {
-        dragPhone = card.dataset.phone;
-        card.classList.add('dragging');
-        e.dataTransfer.effectAllowed = 'move';
-      });
-      card.addEventListener('dragend', () => card.classList.remove('dragging'));
-      card.addEventListener('click', () => {
-        closePipeline();
-        const pc = pipelineContacts.find(c => c.phone === card.dataset.phone);
-        if (!pc) return;
-        const ac = allContacts.find(x => x.phone === pc.phone) || pc;
-        selectContact(ac.phone, ac.name, ac.account_id);
-      });
+    // Arrastar e clicar nos cartões: UM ouvinte por coluna (antes eram três por cartão) — vale também para os
+    // cartões que entram depois, ao rolar
+    cardsDiv.addEventListener('dragstart', (e) => {
+      const card = e.target && e.target.closest ? e.target.closest('.kanban-card') : null; if (!card) return;
+      dragPhone = card.dataset.phone;
+      card.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
     });
+    cardsDiv.addEventListener('dragend', (e) => { const card = e.target && e.target.closest ? e.target.closest('.kanban-card') : null; if (card) card.classList.remove('dragging'); });
+    cardsDiv.addEventListener('click', (e) => {
+      const card = e.target && e.target.closest ? e.target.closest('.kanban-card') : null; if (!card) return;
+      closePipeline();
+      const pc = pipelineContacts.find(c => c.phone === card.dataset.phone);
+      if (!pc) return;
+      const ac = allContacts.find(x => x.phone === pc.phone) || pc;
+      selectContact(ac.phone, ac.name, ac.account_id);
+    });
+    // chegou perto do fim da coluna: entram mais cartões
+    if (teto < cards.length) cardsDiv.addEventListener('scroll', () => { if (cardsDiv.scrollTop + cardsDiv.clientHeight > cardsDiv.scrollHeight - 600) _pipeMais(stage.id); }, { passive: true });
   });
+  if (_rolX) board.scrollLeft = _rolX;
+  for (const id in _rolY) { const d = document.getElementById(id); if (d) d.scrollTop = _rolY[id]; }
 
   // Botão "nova coluna" no final
   const addBtn = document.createElement('div');
@@ -19804,7 +19926,7 @@ function abrirMenuColuna(ev, id, soSelecao) {
   // selecionar… por exemplo selecionar apenas os 100 primeiros ou os 100 últimos dessa lista". No menu da coluna (e no ☑
   // que aparece em cada coluna durante a seleção): quantidade + "primeiros" / "últimos", na ordem em que os cartões
   // estão na coluna (respeita o filtro ativo); a quantidade usada fica lembrada.
-  const nCol = document.querySelectorAll('#cards-' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + ' .kanban-card').length;
+  const nCol = (_pipeDados.cols[id] || []).length; // (v686) pelos dados: a coluna só desenha o começo
   let nPad = 100; try { nPad = Math.max(1, parseInt(localStorage.getItem('filaz_pipe_sel_n') || '100', 10) || 100); } catch (_) {}
   const blocoSel = `
     <div class="col-sel-n" onclick="event.stopPropagation()">
@@ -19833,8 +19955,8 @@ function abrirMenuColuna(ev, id, soSelecao) {
 function selectNInColumn(stageId, n, ponta) {
   try { document.getElementById('col-menu')?.remove(); } catch (_) {}
   if (!_pipeSelMode) { _pipeSelMode = true; updateBulkBar(); applyPipelineFilter(); } // entra no modo de seleção (sem desmarcar nada)
-  const col = document.getElementById('cards-' + stageId); if (!col) return 0;
-  const fones = Array.from(col.querySelectorAll('.kanban-card')).map(c => c.dataset.phone).filter(Boolean);
+  if (!_pipeDados.cols[stageId]) return 0;
+  const fones = _pipeDados.cols[stageId].map(c => c.phone).filter(Boolean); // (v686) a coluna INTEIRA, na ordem da tela — não só os cartões desenhados
   let q = Math.floor(Number(n) || 0);
   let pega = [];
   if (ponta === 'todos') pega = fones;
@@ -19965,8 +20087,7 @@ async function moveCard(phone, stageId) {
   const newStage = stageId === '__none__' ? null : stageId;
   if (contact.stage_id === newStage) return;
   contact.stage_id = newStage;
-  renderKanban();
-  try { applyPipelineFilter(); } catch (_) {} // o filtro ativo CONTINUA aplicado após mover
+  renderKanban(); // (já desenha pelo filtro ativo — antes desenhava DUAS vezes a cada lead movido)
   try {
     await fetch(`${SERVER_URL}/contacts/${encodeURIComponent(phone)}/stage`, {
       method: 'PUT',
@@ -20008,8 +20129,9 @@ function togglePipeSelMode() {
 // Agora: fora do modo, só "Selecionar"; selecionando, "N selecionados" + "Selecionar todos (N)" (vira "Desmarcar todos")
 // + "Cancelar seleção" — o mesmo nome e o mesmo efeito no topo e na barra de baixo (desmarca tudo e sai).
 function _pipeVisiveis() {
-  const sel = pipelineView === 'list' ? '#pipeline-list .plist-row' : '.kanban-card';
-  return Array.from(document.querySelectorAll(sel)).map(c => c.dataset.phone).filter(Boolean);
+  // (v686) "visíveis" = os que passam no filtro ativo, pelos DADOS do último desenho (a tela só desenha um pedaço)
+  const leads = pipelineView === 'list' ? (_pipeDados.lista || []) : Object.keys(_pipeDados.cols || {}).reduce((t, k) => t.concat(_pipeDados.cols[k] || []), []);
+  return leads.map(c => c.phone).filter(Boolean);
 }
 function _pipeSelBotoes() {
   const on = !!_pipeSelMode, n = selectedLeads.size;
@@ -20037,8 +20159,7 @@ function _pipeSelBotoes() {
 // Seleciona/desmarca TODOS os leads VISÍVEIS — como a tela desenhada já
 // obedece ao filtro ativo, o filtro é respeitado automaticamente
 function selectAllInPipeline() {
-  const sel = pipelineView === 'list' ? '#pipeline-list .plist-row' : '.kanban-card';
-  const phones = Array.from(document.querySelectorAll(sel)).map(c => c.dataset.phone).filter(Boolean);
+  const phones = _pipeVisiveis();
   if (!phones.length) return;
   const allSel = phones.every(p => selectedLeads.has(p));
   phones.forEach(p => allSel ? selectedLeads.delete(p) : selectedLeads.add(p));
@@ -20046,9 +20167,8 @@ function selectAllInPipeline() {
   applyPipelineFilter();
 }
 function selectAllInColumn(stageId) {
-  const col = document.getElementById(`cards-${stageId}`);
-  if (!col) return;
-  const phones = Array.from(col.querySelectorAll('.kanban-card')).map(c => c.dataset.phone);
+  if (!_pipeDados.cols[stageId]) return;
+  const phones = _pipeDados.cols[stageId].map(c => c.phone).filter(Boolean);
   const allSelected = phones.every(p => selectedLeads.has(p));
   phones.forEach(p => allSelected ? selectedLeads.delete(p) : selectedLeads.add(p));
   updateBulkBar();
