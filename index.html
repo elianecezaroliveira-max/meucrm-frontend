@@ -2662,7 +2662,7 @@ window.addEventListener('load', initAuth);
 <div id="faixa-parada" style="display:none;background:#c0392b;color:#fff;font-size:13px;font-weight:700;padding:7px 14px;text-align:center;position:relative;z-index:50">⛔ PARADA GERAL: bots e gotejamento parados <span id="faixa-parada-desde" style="font-weight:500"></span> — nada é enviado. <button onclick="paradaGeral(false)" style="margin-left:10px;background:#fff;color:#c0392b;border:0;border-radius:12px;padding:3px 12px;font-weight:700;cursor:pointer;font-family:inherit">▶ Retomar</button></div>
 <!-- TOPBAR -->
 <div id="topbar">
-  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v683</span></h1>
+  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v684</span></h1>
   <span id="server-status"><span id="server-dot"></span><span id="server-url-label">não conectado</span></span>
   <button id="btn-push" onclick="enablePushNotifications()" title="Receber notificações de novas mensagens"
     style="display:none;background:#fff;color:#00806a;border:1px solid #00a884;border-radius:14px;font-weight:600;padding:4px 10px;font-size:12px"><i class=ic-bell></i> Ativar avisos</button>
@@ -3567,7 +3567,7 @@ window.addEventListener('load', initAuth);
     <label style="display:flex;align-items:center;gap:6px;color:#131c20;font-size:13px;cursor:pointer">
       <input type="checkbox" id="bot-active-check" checked /> Ativo
     </label>
-    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v683</span>
+    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v684</span>
     <button class="btn-secondary" onclick="organizeBot()" title="Reorganizar os nós automaticamente" style="margin-left:auto">Organizar</button>
     <button class="btn-primary" onclick="saveBotFlow()">Salvar</button>
   </div>
@@ -3641,7 +3641,7 @@ window.addEventListener('unhandledrejection', function (ev) {
 
 // ── ATUALIZAÇÃO AUTOMÁTICA: o app confere a cada 30s se há versão nova
 // publicada (version.txt) e se ATUALIZA SOZINHO — sem recarregar na mão.
-const APP_VER = 683;
+const APP_VER = 684;
 async function _checkAppUpdate() {
   try {
     const r = await fetch('/version.txt?_t=' + Date.now(), { cache: 'no-store' });
@@ -5902,8 +5902,22 @@ function _iaSugVelha() {
   let ultLead = null; for (let i = reais.length - 1; i >= 0; i--) { if (reais[i].direction !== 'outbound') { ultLead = reais[i]; break; } }
   const ch = String(_iaSug.chave || '');
   if (ultLead && !/\|denovo$/.test(ch) && ch !== _iaSug.phone + '|' + ultLead.id) return true;
-  if (_iaSug.usadas.size || _iaSug.noCampo != null) return false;
-  return !!(_iaSug.enviadas.length || _iaSugMinhasDepois() > (_iaSug.minhas || 0));
+  // (v684) Ela (30/11): "Às vezes tem duas sugestões, se eu responder com uma própria ele apaga todas as sugestões,
+  // deveria deixar pois às vezes eu uso uma delas depois da minha própria". Responder do meu jeito NÃO tira mais o
+  // cartão: as sugestões que sobraram continuam à mão até o lead falar de novo (aí valem as novas), eu usar todas ou
+  // fechar no ✕. Só a sugestão que eu praticamente já escrevi por conta própria fica riscada (ver _iaSugAprende).
+  return false;
+}
+// a mensagem que eu mandei por conta própria é praticamente uma das sugeridas? (sem acento, pontuação, emoji e caixa)
+function _iaSugParecida(a, b) {
+  const n = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const x = n(a), y = n(b); if (!x || !y) return false;
+  if (x === y) return true;
+  const [c, l] = x.length <= y.length ? [x, y] : [y, x];
+  if (c.length >= 12 && l.includes(c) && c.length / l.length >= 0.7) return true;
+  const tx = new Set(x.split(' ')), ty = new Set(y.split(' ')); let comum = 0; tx.forEach(w => { if (ty.has(w)) comum++; });
+  const uniao = tx.size + ty.size - comum;
+  return tx.size >= 3 && ty.size >= 3 && comum / uniao >= 0.8;
 }
 function _iaSugPinta() {
   const bar = document.getElementById('ia-sug-bar'); if (!bar) return;
@@ -5977,6 +5991,8 @@ function _iaSugAprende(texto, phone) {
   const usou = _iaSug.noCampo != null;
   const it = usou ? _iaSug.itens[_iaSug.noCampo] : null;
   if (usou) _iaSug.usadas.add(_iaSug.noCampo);
+  // (v684) respondi do meu jeito: as sugestões continuam na tela — menos a que é praticamente o que acabei de mandar
+  else { try { _iaSug.itens.forEach((s, i) => { if (s && s.tipo === 'texto' && !_iaSug.usadas.has(i) && _iaSugParecida(s.texto, texto)) _iaSug.usadas.add(i); }); } catch (_) {} }
   _iaSug.noCampo = null;
   // a memória guarda "[rapida: /x]" / "[bot: Y]" (não o texto) — é assim que a IA aprende a sugerir a rápida certa
   if (it && it.tipo === 'rapida') texto = '[rapida: /' + it.atalho + ']';
@@ -8009,7 +8025,14 @@ async function _selAplicar(acao) {
     const wrap = e.target.closest('.contact-swipe-wrap'); if (!wrap || window._selChats) return;
     x0 = e.touches[0].clientX; y0 = e.touches[0].clientY;
     clearTimeout(t);
-    t = setTimeout(() => { _selEntrar(wrap.dataset.phone); }, 550);
+    t = setTimeout(() => {
+      // (v684) Ela (30/11, print com "1 selecionada"): "No celular depois que eu vejo a prévia ele seleciona a conversa e
+      // fica assim, não quero isso". Segurar o dedo abre o menu + a espiada aos 0,48 s; quem continuava segurando para
+      // LER caía aqui aos 0,55 s e a conversa ficava selecionada. Com o menu/espiada abertos, segurar não seleciona —
+      // para selecionar várias há o "Selecionar conversas" no próprio menu.
+      try { const m = document.getElementById('contact-menu'); if ((m && m.style.display === 'block') || (typeof _espiaFone !== 'undefined' && _espiaFone)) return; } catch (_) {}
+      _selEntrar(wrap.dataset.phone);
+    }, 550);
   }, { passive: true });
   list.addEventListener('touchmove', e => {
     if (t && (Math.abs(e.touches[0].clientX - x0) > 10 || Math.abs(e.touches[0].clientY - y0) > 10)) { clearTimeout(t); t = null; }
