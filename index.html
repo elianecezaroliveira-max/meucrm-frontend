@@ -712,6 +712,16 @@
   .card-checkbox.checked { background:#00a884;border-color:#00a884; }
   .card-checkbox.checked::after { content:'✓';color:white;font-size:12px;font-weight:700; }
   .col-select-all { background:none;border:none;color:#667781;font-size:11px;cursor:pointer;padding:2px 4px;border-radius:4px;white-space:nowrap; }
+  /* 🔢 (v685) menu da coluna: selecionar N leads (os primeiros / os últimos) */
+  .col-sel-n { padding: 8px 10px 9px; margin: 2px 0; border-top: 1px solid #eef1f2; border-bottom: 1px solid #eef1f2; }
+  .col-sel-n:first-child { border-top: none; }
+  .col-sel-tit { font-size: 12px; font-weight: 700; color: #54656f; margin-bottom: 7px; display: flex; justify-content: space-between; gap: 10px; }
+  .col-sel-tit span { font-weight: 500; color: #8696a0; }
+  .col-sel-linha { display: flex; align-items: center; gap: 6px; }
+  .col-sel-linha input { width: 72px; padding: 6px 8px; border: 1px solid #d1d7db; border-radius: 8px; font-size: 13.5px; font-family: inherit; text-align: center; background: #fff; color: #111b21; }
+  .col-sel-linha button { flex: 1; padding: 6px 9px; border: 1px solid #00a884; background: #fff; color: #00806a; border-radius: 8px; font-size: 12.5px; font-weight: 700; cursor: pointer; white-space: nowrap; font-family: inherit; }
+  .col-sel-linha button:hover { background: #e7f8f3; }
+  body.dark .col-sel-n { border-color: #3b4a54; } body.dark .col-sel-linha input { background: #2a3942; color: #e9edef; border-color: #3b4a54; } body.dark .col-sel-linha button { background: transparent; }
   .col-select-all:hover { color:#00a884; }
   /* (v673) a barra começa DEPOIS do trilho lateral (68px): com left:0 o trilho ficava por cima e escondia o número — "Porque não mostra quantos leads eu selecionei?" (25/11) */
   #bulk-action-bar { position:fixed;bottom:0;left:68px;right:0;background:#f0f2f5;border-top:2px solid #00a884;padding:12px 20px;display:none;align-items:center;gap:12px;z-index:300;box-shadow:0 -4px 20px rgba(0,0,0,.4); }
@@ -2662,7 +2672,7 @@ window.addEventListener('load', initAuth);
 <div id="faixa-parada" style="display:none;background:#c0392b;color:#fff;font-size:13px;font-weight:700;padding:7px 14px;text-align:center;position:relative;z-index:50">⛔ PARADA GERAL: bots e gotejamento parados <span id="faixa-parada-desde" style="font-weight:500"></span> — nada é enviado. <button onclick="paradaGeral(false)" style="margin-left:10px;background:#fff;color:#c0392b;border:0;border-radius:12px;padding:3px 12px;font-weight:700;cursor:pointer;font-family:inherit">▶ Retomar</button></div>
 <!-- TOPBAR -->
 <div id="topbar">
-  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v684</span></h1>
+  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v685</span></h1>
   <span id="server-status"><span id="server-dot"></span><span id="server-url-label">não conectado</span></span>
   <button id="btn-push" onclick="enablePushNotifications()" title="Receber notificações de novas mensagens"
     style="display:none;background:#fff;color:#00806a;border:1px solid #00a884;border-radius:14px;font-weight:600;padding:4px 10px;font-size:12px"><i class=ic-bell></i> Ativar avisos</button>
@@ -3567,7 +3577,7 @@ window.addEventListener('load', initAuth);
     <label style="display:flex;align-items:center;gap:6px;color:#131c20;font-size:13px;cursor:pointer">
       <input type="checkbox" id="bot-active-check" checked /> Ativo
     </label>
-    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v684</span>
+    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v685</span>
     <button class="btn-secondary" onclick="organizeBot()" title="Reorganizar os nós automaticamente" style="margin-left:auto">Organizar</button>
     <button class="btn-primary" onclick="saveBotFlow()">Salvar</button>
   </div>
@@ -3641,7 +3651,7 @@ window.addEventListener('unhandledrejection', function (ev) {
 
 // ── ATUALIZAÇÃO AUTOMÁTICA: o app confere a cada 30s se há versão nova
 // publicada (version.txt) e se ATUALIZA SOZINHO — sem recarregar na mão.
-const APP_VER = 684;
+const APP_VER = 685;
 async function _checkAppUpdate() {
   try {
     const r = await fetch('/version.txt?_t=' + Date.now(), { cache: 'no-store' });
@@ -19609,7 +19619,7 @@ function renderKanbanWith(contacts) {
           onblur="renameStage('${stage.id}', this.value)"
           onkeydown="if(event.key==='Enter')this.blur()">
         <span class="kanban-col-count">${cards.length}</span>
-        ${_pipeSelMode ? `<button class="col-select-all" onclick="selectAllInColumn('${stage.id}')" title="Selecionar todos da coluna">☑</button>` : ''}
+        ${_pipeSelMode ? `<button class="col-select-all" onclick="event.stopPropagation();abrirMenuColuna(event,'${stage.id}',true)" title="Selecionar leads desta coluna: quantos (primeiros/últimos), todos ou nenhum">☑</button>` : ''}
         ${!stage.fixed ? `<button class="kanban-col-del" onclick="event.stopPropagation();abrirMenuColuna(event,'${stage.id}')" title="Opções da coluna">⋯</button>` : '<button class="kanban-col-del" style="visibility:hidden" tabindex="-1">⋯</button>'}
       </div>
       <div class="kanban-cards" id="cards-${stage.id}">
@@ -19785,20 +19795,66 @@ async function renameStage(id, name) {
 
 // Menu "⋯" da coluna: renomear ou excluir (a exclusão pede o NOME da coluna, para
 // não sair por um clique errado; e dá para DESFAZER pela lixeira)
-function abrirMenuColuna(ev, id) {
-  const stage = pipelineStages.find(s => s.id === id); if (!stage) return;
+function abrirMenuColuna(ev, id, soSelecao) {
+  const stage = id === '__none__' ? { id, name: 'Sem status', fixed: true } : pipelineStages.find(s => s.id === id); if (!stage) return;
   document.getElementById('col-menu')?.remove();
   const m = document.createElement('div'); m.id = 'col-menu';
   m.style.cssText = 'position:fixed;z-index:9999;background:#fff;border:1px solid #e9edef;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.18);padding:6px;min-width:210px';
-  m.innerHTML = `
+  // 🔢 (v685) Ela (30/11, coluna com 690 leads): "Opção de escolher quantos leads de uma coluna do pipeline eu quero
+  // selecionar… por exemplo selecionar apenas os 100 primeiros ou os 100 últimos dessa lista". No menu da coluna (e no ☑
+  // que aparece em cada coluna durante a seleção): quantidade + "primeiros" / "últimos", na ordem em que os cartões
+  // estão na coluna (respeita o filtro ativo); a quantidade usada fica lembrada.
+  const nCol = document.querySelectorAll('#cards-' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + ' .kanban-card').length;
+  let nPad = 100; try { nPad = Math.max(1, parseInt(localStorage.getItem('filaz_pipe_sel_n') || '100', 10) || 100); } catch (_) {}
+  const blocoSel = `
+    <div class="col-sel-n" onclick="event.stopPropagation()">
+      <div class="col-sel-tit">Selecionar nesta coluna <span>${nCol} lead${nCol === 1 ? '' : 's'}</span></div>
+      <div class="col-sel-linha">
+        <input type="number" id="col-sel-qtd" min="1" max="${Math.max(1, nCol)}" value="${Math.min(nPad, Math.max(1, nCol))}" inputmode="numeric" onkeydown="if(event.key==='Enter'){event.preventDefault();selectNInColumn('${id}',this.value,'inicio')}" aria-label="Quantos leads selecionar">
+        <button type="button" onclick="selectNInColumn('${id}',document.getElementById('col-sel-qtd').value,'inicio')" title="Os de cima da coluna">primeiros</button>
+        <button type="button" onclick="selectNInColumn('${id}',document.getElementById('col-sel-qtd').value,'fim')" title="Os de baixo da coluna">últimos</button>
+      </div>
+    </div>
+    <div class="cm-item" onclick="document.getElementById('col-menu').remove();selectNInColumn('${id}',0,'todos')"><i class=ic-task></i> Selecionar todos os leads</div>
+    <div class="cm-item" onclick="document.getElementById('col-menu').remove();selectNInColumn('${id}',0,'nenhum')"><i class=ic-circle></i> Desmarcar os desta coluna</div>`;
+  m.innerHTML = (soSelecao || stage.fixed) ? blocoSel : `
     <div class="cm-item" onclick="document.getElementById('col-menu').remove();const i=document.querySelector('.kanban-col[data-stage-id=&quot;${id}&quot;] .kanban-col-name');if(i){i.focus();i.select();}"><i class=ic-pencil></i> Renomear coluna</div>
-    <div class="cm-item" onclick="document.getElementById('col-menu').remove();togglePipeSelMode();selectAllInColumn('${id}')"><i class=ic-task></i> Selecionar todos os leads</div>
+    ${blocoSel}
     <div class="cm-item" style="color:#ef4444" onclick="document.getElementById('col-menu').remove();deleteStage('${id}')"><i class=ic-trash></i> Excluir coluna…</div>`;
   document.body.appendChild(m);
-  const x = Math.min(ev.clientX, window.innerWidth - 230), y = Math.min(ev.clientY, window.innerHeight - 150);
+  const x = Math.max(8, Math.min(ev.clientX, window.innerWidth - (m.offsetWidth || 250) - 8)), y = Math.max(8, Math.min(ev.clientY, window.innerHeight - (m.offsetHeight || 220) - 8));
   m.style.left = x + 'px'; m.style.top = y + 'px';
   if (document.body.classList.contains('dark')) { m.style.background = '#233138'; m.style.borderColor = '#3b4a54'; }
   setTimeout(() => document.addEventListener('click', () => m.remove(), { once: true }), 0);
+}
+// Marca N leads da coluna, pela ordem em que estão na tela: 'inicio' = os de cima, 'fim' = os de baixo;
+// 'todos' = a coluna inteira; 'nenhum' = desmarca os da coluna. SOMA ao que já estava marcado em outras colunas;
+// dentro da coluna, a escolha nova substitui a anterior (pedir "100 primeiros" e depois "50 últimos" fica só com os 50).
+function selectNInColumn(stageId, n, ponta) {
+  try { document.getElementById('col-menu')?.remove(); } catch (_) {}
+  if (!_pipeSelMode) { _pipeSelMode = true; updateBulkBar(); applyPipelineFilter(); } // entra no modo de seleção (sem desmarcar nada)
+  const col = document.getElementById('cards-' + stageId); if (!col) return 0;
+  const fones = Array.from(col.querySelectorAll('.kanban-card')).map(c => c.dataset.phone).filter(Boolean);
+  let q = Math.floor(Number(n) || 0);
+  let pega = [];
+  if (ponta === 'todos') pega = fones;
+  else if (ponta === 'nenhum') pega = [];
+  else {
+    if (!(q >= 1)) { showToast('Digite quantos leads quer selecionar', 'err'); return 0; }
+    try { localStorage.setItem('filaz_pipe_sel_n', String(q)); } catch (_) {}
+    q = Math.min(q, fones.length);
+    pega = ponta === 'fim' ? fones.slice(fones.length - q) : fones.slice(0, q);
+  }
+  fones.forEach(p => selectedLeads.delete(p));
+  pega.forEach(p => selectedLeads.add(p));
+  updateBulkBar();
+  applyPipelineFilter();
+  if (ponta !== 'nenhum') {
+    const nome = stageId === '__none__' ? 'Sem status' : ((pipelineStages.find(s => s.id === stageId) || {}).name || '');
+    const qual = ponta === 'todos' ? 'todos os ' + pega.length : (ponta === 'fim' ? 'os ' + pega.length + ' últimos' : 'os ' + pega.length + ' primeiros');
+    try { showToast('Selecionados ' + qual + ' de "' + nome + '"' + (ponta !== 'todos' && pega.length < (Math.floor(Number(n) || 0)) ? ' (a coluna só tem ' + fones.length + ')' : ''), 'ok'); } catch (_) {}
+  }
+  return pega.length;
 }
 async function deleteStage(id) {
   const stage = pipelineStages.find(s => s.id === id);
