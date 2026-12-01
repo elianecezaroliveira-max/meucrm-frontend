@@ -2752,7 +2752,7 @@ window.addEventListener('load', initAuth);
 <div id="faixa-parada" style="display:none;background:#c0392b;color:#fff;font-size:13px;font-weight:700;padding:7px 14px;text-align:center;position:relative;z-index:50">⛔ PARADA GERAL: bots e gotejamento parados <span id="faixa-parada-desde" style="font-weight:500"></span> — nada é enviado. <button onclick="paradaGeral(false)" style="margin-left:10px;background:#fff;color:#c0392b;border:0;border-radius:12px;padding:3px 12px;font-weight:700;cursor:pointer;font-family:inherit">▶ Retomar</button></div>
 <!-- TOPBAR -->
 <div id="topbar">
-  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v691</span></h1>
+  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v692</span></h1>
   <span id="server-status"><span id="server-dot"></span><span id="server-url-label">não conectado</span></span>
   <button id="btn-push" onclick="enablePushNotifications()" title="Receber notificações de novas mensagens"
     style="display:none;background:#fff;color:#00806a;border:1px solid #00a884;border-radius:14px;font-weight:600;padding:4px 10px;font-size:12px"><i class=ic-bell></i> Ativar avisos</button>
@@ -3657,7 +3657,7 @@ window.addEventListener('load', initAuth);
     <label style="display:flex;align-items:center;gap:6px;color:#131c20;font-size:13px;cursor:pointer">
       <input type="checkbox" id="bot-active-check" checked /> Ativo
     </label>
-    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v691</span>
+    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v692</span>
     <button class="btn-secondary" onclick="organizeBot()" title="Reorganizar os nós automaticamente" style="margin-left:auto">Organizar</button>
     <button class="btn-primary" onclick="saveBotFlow()">Salvar</button>
   </div>
@@ -3731,7 +3731,7 @@ window.addEventListener('unhandledrejection', function (ev) {
 
 // ── ATUALIZAÇÃO AUTOMÁTICA: o app confere a cada 30s se há versão nova
 // publicada (version.txt) e se ATUALIZA SOZINHO — sem recarregar na mão.
-const APP_VER = 691;
+const APP_VER = 692;
 async function _checkAppUpdate() {
   try {
     const r = await fetch('/version.txt?_t=' + Date.now(), { cache: 'no-store' });
@@ -10164,8 +10164,8 @@ async function renderLeadPanel(phone){
       <div id="lp-tags"></div>
     </div>
     <div class="lp-section">
-      <div class="lp-label">Anotações <button class="lp-mini" style="float:right" onclick="lpNotaFoto('${phone}')" title="Anexar uma foto às anotações (ou cole com Ctrl+V no campo)">＋ Foto</button></div>
-      <input type="file" id="lp-notes-arq" accept="image/*" multiple style="display:none" onchange="_lpSobeFotosNota('${phone}', this.files); this.value=''">
+      <div class="lp-label">Anotações <button class="lp-mini" style="float:right" onclick="lpNotaFoto('${phone}')" title="Anexar uma foto às anotações (ou cole com Ctrl+V no campo). Fica uma foto só: a nova troca a antiga.">＋ Foto</button></div>
+      <input type="file" id="lp-notes-arq" accept="image/*" style="display:none" onchange="_lpSobeFotosNota('${phone}', this.files); this.value=''">
       <textarea id="lp-notes" class="lp-textarea" placeholder="Simulação, dados, observações... (cole um print com Ctrl+V)"></textarea>
       <div id="lp-notes-status" style="font-size:11px;color:#00a884;height:14px;margin-top:2px"></div>
       <div id="lp-notes-fotos" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:4px"></div>
@@ -10401,11 +10401,22 @@ async function _fotoEncolhida(f) {
     return { b64, mime: 'image/jpeg', nome: String(f.name || 'anotacao').replace(/\.[a-z0-9]+$/i, '') + '.jpg', w, h };
   } catch (_) { return original(); }
 }
+// 🖼️ (v692) UMA FOTO SÓ por anotação — ela: "quando for anexar uma, a antiga tem que ser apagada
+// automaticamente". A antiga só sai DEPOIS que a nova ficou guardada (se a nova falhar, nada se perde)
+// e vai para a lixeira de mensagens, como no ✕ da miniatura. Escolheu várias de uma vez: fica a primeira.
+async function _lpFotosNotaGuardadas(phone) {
+  try {
+    const notas = await (await fetch(SERVER_URL + '/notas/' + encodeURIComponent(phone))).json();
+    return (Array.isArray(notas) ? notas : []).filter(n => n && n.id && n.media_id && _ehFotoAnotacao(n)).map(n => String(n.id));
+  } catch (_) { return null; } // (não deu para saber quais existiam: não apaga nada às cegas)
+}
 async function _lpSobeFotosNota(phone, arquivos) {
-  const lista = Array.from(arquivos || []).filter(f => f && /^image\//.test(f.type || ''));
+  let lista = Array.from(arquivos || []).filter(f => f && /^image\//.test(f.type || ''));
   if (!phone || !lista.length) return;
+  if (lista.length > 1) { lista = lista.slice(0, 1); showToast('As anotações guardam uma foto só — fiquei com a primeira.', 'warn', 4000); }
   const st = document.getElementById('lp-notes-status');
   if (st) st.textContent = 'Guardando foto…';
+  const antigas = await _lpFotosNotaGuardadas(phone);
   let ok = 0, n = 0;
   for (const f of lista) {
     n++;
@@ -10420,7 +10431,14 @@ async function _lpSobeFotosNota(phone, arquivos) {
       if (r.ok && !d.error) ok++; else showToast(d.error || 'Não consegui guardar a foto', 'err');
     } catch (_) { showToast('Erro ao ler a foto', 'err'); }
   }
-  if (st) { st.textContent = ok ? (ok > 1 ? ok + ' fotos guardadas ✓' : 'Foto guardada ✓') : ''; setTimeout(() => { if (st) st.textContent = ''; }, 1800); }
+  let trocou = 0;
+  if (ok && antigas && antigas.length) {
+    for (const id of antigas) {
+      try { const r = await fetch(SERVER_URL + '/messages/id/' + encodeURIComponent(id), { method: 'DELETE' }); if (r.ok) trocou++; } catch (_) {}
+    }
+    if (trocou < antigas.length) showToast('A foto nova foi guardada, mas não consegui tirar a antiga — apague no ✕.', 'warn', 5000);
+  }
+  if (st) { st.textContent = ok ? (trocou ? 'Foto trocada ✓' : 'Foto guardada ✓') : ''; setTimeout(() => { if (st) st.textContent = ''; }, 1800); }
   if (ok) {
     try { const el = document.getElementById('lp-notas'); if (el) el.dataset.ass = ''; await lpLoadNotas(phone); } catch (_) {}
   }
@@ -25052,7 +25070,7 @@ function renderConfigPanel(node) {
           <button type="button" onclick="insertMsgVar('{nome}')" style="background:#e7f7ef;border:1px solid #00a884;color:#00a884;border-radius:6px;padding:3px 10px;font-size:12px;cursor:pointer">+ {nome}</button>
           <button type="button" onclick="insertMsgVar('{telefone}')" style="background:#e7f7ef;border:1px solid #00a884;color:#00a884;border-radius:6px;padding:3px 10px;font-size:12px;cursor:pointer">+ {telefone}</button>
           <button type="button" onclick="insertMsgVar('{saudacao}')" title="Vira Bom dia / Boa tarde / Boa noite conforme a hora do envio" style="background:#e7f7ef;border:1px solid #00a884;color:#00a884;border-radius:6px;padding:3px 10px;font-size:12px;cursor:pointer">+ {saudacao}</button>
-          <button type="button" onclick="insertMsgVar('{notas}')" title="Entra o texto das Anotações do lead — e as fotos coladas nas Anotações vão junto, logo depois da mensagem" style="background:#e7f7ef;border:1px solid #00a884;color:#00a884;border-radius:6px;padding:3px 10px;font-size:12px;cursor:pointer">+ {notas} 📷</button>
+          <button type="button" onclick="insertMsgVar('{notas}')" title="Manda a FOTO das Anotações do lead (só a foto — o texto das Anotações não vai). Sem foto nas Anotações, o passo segue por "Falha no envio"" style="background:#e7f7ef;border:1px solid #00a884;color:#00a884;border-radius:6px;padding:3px 10px;font-size:12px;cursor:pointer">+ {notas} 📷</button>
           <button type="button" id="cfg-msg-emoji-btn" onclick="abrirEmojiPara('cfg-msg-text', this, event)" title="Inserir emoji" style="background:#fff;border:1px solid #e9edef;color:#131c20;border-radius:6px;padding:3px 10px;font-size:12px;cursor:pointer">😊 Emoji</button>
         </div>
         <!-- RESPOSTA RÁPIDA: escolhe uma das suas respostas e o texto entra na mensagem -->
