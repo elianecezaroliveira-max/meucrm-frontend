@@ -2752,7 +2752,7 @@ window.addEventListener('load', initAuth);
 <div id="faixa-parada" style="display:none;background:#c0392b;color:#fff;font-size:13px;font-weight:700;padding:7px 14px;text-align:center;position:relative;z-index:50">⛔ PARADA GERAL: bots e gotejamento parados <span id="faixa-parada-desde" style="font-weight:500"></span> — nada é enviado. <button onclick="paradaGeral(false)" style="margin-left:10px;background:#fff;color:#c0392b;border:0;border-radius:12px;padding:3px 12px;font-weight:700;cursor:pointer;font-family:inherit">▶ Retomar</button></div>
 <!-- TOPBAR -->
 <div id="topbar">
-  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v689</span></h1>
+  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v690</span></h1>
   <span id="server-status"><span id="server-dot"></span><span id="server-url-label">não conectado</span></span>
   <button id="btn-push" onclick="enablePushNotifications()" title="Receber notificações de novas mensagens"
     style="display:none;background:#fff;color:#00806a;border:1px solid #00a884;border-radius:14px;font-weight:600;padding:4px 10px;font-size:12px"><i class=ic-bell></i> Ativar avisos</button>
@@ -3657,7 +3657,7 @@ window.addEventListener('load', initAuth);
     <label style="display:flex;align-items:center;gap:6px;color:#131c20;font-size:13px;cursor:pointer">
       <input type="checkbox" id="bot-active-check" checked /> Ativo
     </label>
-    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v689</span>
+    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v690</span>
     <button class="btn-secondary" onclick="organizeBot()" title="Reorganizar os nós automaticamente" style="margin-left:auto">Organizar</button>
     <button class="btn-primary" onclick="saveBotFlow()">Salvar</button>
   </div>
@@ -3731,7 +3731,7 @@ window.addEventListener('unhandledrejection', function (ev) {
 
 // ── ATUALIZAÇÃO AUTOMÁTICA: o app confere a cada 30s se há versão nova
 // publicada (version.txt) e se ATUALIZA SOZINHO — sem recarregar na mão.
-const APP_VER = 689;
+const APP_VER = 690;
 async function _checkAppUpdate() {
   try {
     const r = await fetch('/version.txt?_t=' + Date.now(), { cache: 'no-store' });
@@ -7928,7 +7928,6 @@ function openContactMenu(ev, phone) {
   // cartão em cima e o menu embaixo, igual ao WhatsApp).
   const _noPc = !_ehCelular();
   menu.innerHTML =
-    (_noPc ? `<div class="cm-item" id="cm-espiar" onclick="_espiaDoMenu('${phone}')" title="Mostra as últimas mensagens sem entrar na conversa e sem marcar como lida">👁 Ver prévia</div>` : '') +
     (temNaoLida
       ? `<div class="cm-item" onclick="markContactRead('${phone}');closeContactMenu()">✓ Marcar como lida</div>`
       : `<div class="cm-item" onclick="markContactUnread('${phone}');closeContactMenu()"><i class=ic-circle></i> Marcar como não lida</div>`) +
@@ -7941,6 +7940,8 @@ function openContactMenu(ev, phone) {
     `<div class="cm-item" onclick="closeContactMenu();toggleArquivar('${phone}')"><i class=ic-folder></i> ${c && c.archived ? 'Desarquivar conversa' : 'Arquivar conversa'}</div>` +
     `<div class="cm-item" style="color:${c && c.blocked ? '#00806a' : '#c0392b'}" onclick="closeContactMenu();toggleBloqueio('${phone}')"><i class=ic-lock></i> ${c && c.blocked ? 'Desbloquear contato' : 'Bloquear contato'}</div>` +
     `<div class="cm-item" onclick="closeContactMenu();_selEntrar('${phone}')"><i class=ic-task></i> Selecionar conversas</div>` +
+    // (v690) ela (01/12): "Deixe a prévia na penúltima opção"
+    (_noPc ? `<div class="cm-item" id="cm-espiar" onclick="_espiaDoMenu('${phone}')" title="Mostra as últimas mensagens sem entrar na conversa e sem marcar como lida">👁 Ver prévia</div>` : '') +
     `<div class="cm-item" style="color:#ef4444" onclick="closeContactMenu();deleteConversation('${phone}')"><i class=ic-trash></i> Apagar conversa</div>`;
   menu.style.display = 'block';
   // usa o tamanho REAL do menu: nunca sai da tela (embaixo ou na lateral)
