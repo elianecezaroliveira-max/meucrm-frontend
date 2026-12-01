@@ -2752,7 +2752,7 @@ window.addEventListener('load', initAuth);
 <div id="faixa-parada" style="display:none;background:#c0392b;color:#fff;font-size:13px;font-weight:700;padding:7px 14px;text-align:center;position:relative;z-index:50">⛔ PARADA GERAL: bots e gotejamento parados <span id="faixa-parada-desde" style="font-weight:500"></span> — nada é enviado. <button onclick="paradaGeral(false)" style="margin-left:10px;background:#fff;color:#c0392b;border:0;border-radius:12px;padding:3px 12px;font-weight:700;cursor:pointer;font-family:inherit">▶ Retomar</button></div>
 <!-- TOPBAR -->
 <div id="topbar">
-  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v690</span></h1>
+  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v691</span></h1>
   <span id="server-status"><span id="server-dot"></span><span id="server-url-label">não conectado</span></span>
   <button id="btn-push" onclick="enablePushNotifications()" title="Receber notificações de novas mensagens"
     style="display:none;background:#fff;color:#00806a;border:1px solid #00a884;border-radius:14px;font-weight:600;padding:4px 10px;font-size:12px"><i class=ic-bell></i> Ativar avisos</button>
@@ -3657,7 +3657,7 @@ window.addEventListener('load', initAuth);
     <label style="display:flex;align-items:center;gap:6px;color:#131c20;font-size:13px;cursor:pointer">
       <input type="checkbox" id="bot-active-check" checked /> Ativo
     </label>
-    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v690</span>
+    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v691</span>
     <button class="btn-secondary" onclick="organizeBot()" title="Reorganizar os nós automaticamente" style="margin-left:auto">Organizar</button>
     <button class="btn-primary" onclick="saveBotFlow()">Salvar</button>
   </div>
@@ -3731,7 +3731,7 @@ window.addEventListener('unhandledrejection', function (ev) {
 
 // ── ATUALIZAÇÃO AUTOMÁTICA: o app confere a cada 30s se há versão nova
 // publicada (version.txt) e se ATUALIZA SOZINHO — sem recarregar na mão.
-const APP_VER = 690;
+const APP_VER = 691;
 async function _checkAppUpdate() {
   try {
     const r = await fetch('/version.txt?_t=' + Date.now(), { cache: 'no-store' });
@@ -18272,6 +18272,81 @@ async function copiarModelosSelecionados() {
   finally { _tmplCopiarConta(); }
 }
 
+// 📤 (v691) COPIAR ESTE MODELO PARA OS OUTROS NÚMEROS — ela (01/12, modelo "aguardo" criado no 66): "quero fazer o mesmo
+// modelo para os números ativos da minha conta, utility, mesmo nome também" … "queria que tivesse uma opção onde eu
+// mesma possa fazer isso no FILAZ". No cartão do modelo: "Copiar para os números" abre a lista dos números da API já
+// com os ATIVOS marcados; cada número marcado recebe o modelo (mesmo nome, texto, botões, categoria e idioma) pela
+// cópia que o FILAZ já tinha (POST /templates/copiar, um número por vez) e a janela mostra o resultado de cada um.
+// Número que usa a MESMA conta da Meta do número de origem já tem o modelo (os modelos são da conta, não do número).
+let _tpn = null; // { t, de, contas }
+async function tmplParaNumerosAbrir(id) {
+  const t = (Array.isArray(allTemplates) ? allTemplates : []).find(x => String(x.id) === String(id));
+  const sel = document.getElementById('tmpl-list-account-id'); const de = sel ? sel.value : '';
+  if (!t || !de) { showToast('Abra a lista de modelos de um número primeiro.', 'err'); return; }
+  let ov = document.getElementById('tpn-overlay');
+  if (!ov) { ov = document.createElement('div'); ov.id = 'tpn-overlay'; document.body.appendChild(ov); }
+  ov.style.cssText = 'position:fixed;inset:0;background:rgba(11,20,26,.55);z-index:9500;display:flex;align-items:center;justify-content:center;padding:16px';
+  ov.innerHTML = '<div id="tpn-box" style="background:#fff;border-radius:12px;width:min(480px,100%);max-height:84vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 12px 40px rgba(0,0,0,.35)">'
+    + '<div style="display:flex;align-items:center;gap:8px;padding:14px 16px;border-bottom:1px solid #e9edef"><b style="flex:1;font-size:15px;color:#131c20">Copiar "' + escHtml(tmplNome(t)) + '" para os números</b><span onclick="tmplParaNumerosFechar()" style="cursor:pointer;font-size:20px;color:#667781">✕</span></div>'
+    + '<div style="padding:10px 16px 4px;font-size:12.5px;color:#54656f;line-height:1.45">O modelo é criado em cada número marcado com o mesmo nome (<b>' + escHtml(t.name) + '</b>), texto, categoria e idioma. A Meta analisa de novo em cada um (costuma levar minutos).</div>'
+    + '<div id="tpn-lista" style="flex:1;overflow-y:auto;padding:6px 14px 4px"><p style="color:#667781;font-size:13px">Carregando os números…</p></div>'
+    + '<div style="display:flex;gap:10px;justify-content:flex-end;padding:10px 16px 14px"><button class="btn-cancel" onclick="tmplParaNumerosFechar()">Fechar</button><button class="btn-save" id="tpn-btn" onclick="tmplParaNumerosCopiar()" disabled>Copiar</button></div></div>';
+  ov.onclick = (e) => { if (e.target === ov) tmplParaNumerosFechar(); };
+  _tpn = { t, de, contas: [] };
+  try {
+    const accs = await (await fetch(SERVER_URL + '/accounts')).json();
+    if (!Array.isArray(accs)) throw new Error((accs && accs.error) || 'não consegui ler os números');
+    if (!_tpn || _tpn.t !== t) return; // fechou enquanto carregava
+    const origem = accs.find(a => String(a.id) === String(de)) || {};
+    _tpn.contas = accs.filter(a => a && !a.pc && !a.evolution_instance && String(a.type || 'api') !== 'evolution' && String(a.id) !== String(de));
+    const midia = (t.components || []).some(c => c.type === 'HEADER' && String(c.format || 'TEXT').toUpperCase() !== 'TEXT');
+    const el = document.getElementById('tpn-lista');
+    if (!_tpn.contas.length) { el.innerHTML = '<p style="color:#667781;font-size:13px">Você não tem outros números da API oficial.</p>'; return; }
+    el.innerHTML = (midia ? '<p style="color:#a04d00;font-size:12.5px;margin:4px 0 8px">Este modelo tem cabeçalho com foto, vídeo ou documento: a cópia não leva o arquivo — nesses números ele precisa ser criado à mão.</p>' : '')
+      + _tpn.contas.map((a, i) => {
+        const mesma = origem.waba_id && String(a.waba_id || '') === String(origem.waba_id);
+        const ativo = a.status === 'connected';
+        const nota = mesma ? '<span style="font-size:11px;color:#00a884">mesma conta da Meta — já tem este modelo</span>' : (!ativo ? '<span style="font-size:11px;color:#a04d00">desconectado</span>' : '');
+        return '<label class="tmpl-copiar-item tpn-item" data-i="' + i + '" style="' + (mesma ? 'opacity:.6' : '') + '"><input type="checkbox" data-i="' + i + '" ' + (mesma || midia ? 'disabled' : (ativo ? 'checked' : '')) + ' onchange="_tpnConta()"><div style="flex:1;min-width:0"><b>' + escHtml(a.name || '') + '</b> <span style="font-size:11px;color:#667781">' + escHtml(a.phone_display || '') + '</span> ' + nota + '<div class="tpn-res" style="font-size:12px;margin-top:2px"></div></div></label>';
+      }).join('');
+    _tpnConta();
+  } catch (e) { const el = document.getElementById('tpn-lista'); if (el) el.innerHTML = '<p style="color:#ef4444;font-size:13px">' + escHtml(e.message || String(e)) + '</p>'; }
+}
+function tmplParaNumerosFechar() { const ov = document.getElementById('tpn-overlay'); if (ov) ov.remove(); _tpn = null; }
+function _tpnConta() {
+  const n = document.querySelectorAll('#tpn-lista input[type=checkbox]:checked').length;
+  const b = document.getElementById('tpn-btn'); if (!b) return;
+  b.disabled = !n; b.textContent = n ? 'Copiar para ' + n + ' número' + (n > 1 ? 's' : '') : 'Copiar';
+}
+async function tmplParaNumerosCopiar() {
+  const x = _tpn; if (!x) return;
+  const marcados = [...document.querySelectorAll('#tpn-lista input[type=checkbox]:checked')].map(c => Number(c.dataset.i));
+  if (!marcados.length) return;
+  const b = document.getElementById('tpn-btn'); b.disabled = true;
+  document.querySelectorAll('#tpn-lista input[type=checkbox]').forEach(c => { c.disabled = true; });
+  let feitos = 0, falhas = 0, jaTinha = 0;
+  for (let k = 0; k < marcados.length; k++) {
+    if (_tpn !== x) return; // fechou no meio: para aqui (o que já foi criado fica)
+    const a = x.contas[marcados[k]]; if (!a) continue;
+    b.textContent = 'Copiando… ' + (k + 1) + ' de ' + marcados.length;
+    const linha = document.querySelector('#tpn-lista .tpn-item[data-i="' + marcados[k] + '"] .tpn-res');
+    if (linha) { linha.style.color = '#667781'; linha.textContent = 'criando…'; }
+    let txt = '', cor = '#a04d00';
+    try {
+      const r = await fetch(SERVER_URL + '/templates/copiar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ de: String(x.de), para: String(a.id), nomes: [x.t.name] }) });
+      const d = await r.json().catch(() => ({}));
+      const res = (d.resultados || [])[0] || {};
+      if (res.ok) { feitos++; cor = '#0a7d4f'; txt = '✅ criado — ' + (String(res.status || '').toUpperCase() === 'APPROVED' ? 'aprovado' : 'em análise na Meta'); }
+      else if (res.jaExiste) { jaTinha++; cor = '#00806a'; txt = '↩ já existe neste número'; }
+      else { falhas++; txt = '❌ ' + (res.erro || d.error || ('erro ' + r.status)); }
+    } catch (e) { falhas++; txt = '❌ ' + ((e && e.message) || e); }
+    if (linha) { linha.style.color = cor; linha.textContent = txt; }
+  }
+  if (_tpn !== x) return;
+  b.textContent = 'Pronto'; 
+  showToast('Modelo "' + tmplNome(x.t) + '": criado em ' + feitos + ' número' + (feitos === 1 ? '' : 's') + (jaTinha ? ', ' + jaTinha + ' já tinha' + (jaTinha === 1 ? '' : 'm') : '') + (falhas ? ', ' + falhas + ' não deu certo (veja o motivo em cada um)' : '') + '.', falhas && !feitos ? 'err' : 'ok', 8000);
+}
+
 async function loadTemplates() {
   const accountId = document.getElementById('tmpl-list-account-id')?.value || document.getElementById('tmpl-account-id')?.value || document.getElementById('account-select').value;
   if (!accountId) {
@@ -18403,6 +18478,7 @@ function renderTemplateList(templates) {
           <span style="flex:1 0 100%"></span>
           <button class="bot-act" onclick="event.stopPropagation();verModelo('${escHtml(t.id)}')"><i class=ic-eye></i> Ver</button>
           <button class="bot-act" onclick="event.stopPropagation();duplicarModelo('${escHtml(t.id)}')" title="Criar outro modelo a partir deste"><i class=ic-copy></i> Duplicar</button>
+          <button class="bot-act tmpl-para-numeros" onclick="event.stopPropagation();tmplParaNumerosAbrir('${escHtml(t.id)}')" title="Criar este mesmo modelo (mesmo nome, texto e categoria) nos seus outros números"><i class=ic-users></i> Copiar para os números</button>
           <button class="bot-act del" onclick="event.stopPropagation();deleteTemplate('${_jsAttr(t.name)}','${escHtml(t.id)}','${escHtml(accountId)}')" title="Excluir modelo">Excluir</button>
         </div>
       </div>`;
