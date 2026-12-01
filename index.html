@@ -429,6 +429,15 @@
   #no-chat p { font-size: 20px; font-weight: 300; color: #41525d; margin: 0; }
   #no-chat span { max-width: 380px; line-height: 1.5; }
   #lp-notes { min-height: 110px !important; max-height: 50vh !important; }
+  .ext-selos { display: flex; flex-wrap: wrap; gap: 5px; }
+  .ext-selo { font-size: 12px; font-weight: 600; padding: 3px 8px; border-radius: 999px; white-space: nowrap; }
+  .ext-selo.ok { background: #e7f6ee; color: #0a7d4f; }
+  .ext-selo.falta { background: #fdecec; color: #b3261e; }
+  .ext-linha { font-size: 12px; color: #54656f; margin-top: 7px; line-height: 1.35; }
+  .ext-linha.erro { color: #b3261e; }
+  body.dark .ext-selo.ok { background: #103529; color: #6fd9a8; }
+  body.dark .ext-selo.falta { background: #3a1d1d; color: #f2a19b; }
+  body.dark .ext-linha { color: #aebac1; }
   .kanban-mais { flex: 0 0 auto; display: block; width: 100%; margin: 2px 0 6px; padding: 9px 8px; border: 1px dashed #c5ccd1; border-radius: 10px; background: transparent; color: #54656f; font-size: 12px; font-weight: 600; cursor: pointer; text-align: center; }
   .kanban-mais:hover { background: #e9edef; }
   body.dark .kanban-mais { border-color: #3b4a54; color: #aebac1; }
@@ -2743,7 +2752,7 @@ window.addEventListener('load', initAuth);
 <div id="faixa-parada" style="display:none;background:#c0392b;color:#fff;font-size:13px;font-weight:700;padding:7px 14px;text-align:center;position:relative;z-index:50">⛔ PARADA GERAL: bots e gotejamento parados <span id="faixa-parada-desde" style="font-weight:500"></span> — nada é enviado. <button onclick="paradaGeral(false)" style="margin-left:10px;background:#fff;color:#c0392b;border:0;border-radius:12px;padding:3px 12px;font-weight:700;cursor:pointer;font-family:inherit">▶ Retomar</button></div>
 <!-- TOPBAR -->
 <div id="topbar">
-  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v687</span></h1>
+  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v688</span></h1>
   <span id="server-status"><span id="server-dot"></span><span id="server-url-label">não conectado</span></span>
   <button id="btn-push" onclick="enablePushNotifications()" title="Receber notificações de novas mensagens"
     style="display:none;background:#fff;color:#00806a;border:1px solid #00a884;border-radius:14px;font-weight:600;padding:4px 10px;font-size:12px"><i class=ic-bell></i> Ativar avisos</button>
@@ -3648,7 +3657,7 @@ window.addEventListener('load', initAuth);
     <label style="display:flex;align-items:center;gap:6px;color:#131c20;font-size:13px;cursor:pointer">
       <input type="checkbox" id="bot-active-check" checked /> Ativo
     </label>
-    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v687</span>
+    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v688</span>
     <button class="btn-secondary" onclick="organizeBot()" title="Reorganizar os nós automaticamente" style="margin-left:auto">Organizar</button>
     <button class="btn-primary" onclick="saveBotFlow()">Salvar</button>
   </div>
@@ -3722,7 +3731,7 @@ window.addEventListener('unhandledrejection', function (ev) {
 
 // ── ATUALIZAÇÃO AUTOMÁTICA: o app confere a cada 30s se há versão nova
 // publicada (version.txt) e se ATUALIZA SOZINHO — sem recarregar na mão.
-const APP_VER = 687;
+const APP_VER = 688;
 async function _checkAppUpdate() {
   try {
     const r = await fetch('/version.txt?_t=' + Date.now(), { cache: 'no-store' });
@@ -4758,6 +4767,7 @@ async function loadContacts(render = true, buscaJaIniciada = null) {
     const lista = await (buscaJaIniciada || _buscaContatos());
     if (!Array.isArray(lista)) return;
     _avisaChegou(lista); // 🔔 chegou mensagem de lead? toca (regras do WhatsApp)
+    try { _extChegou(lista); } catch (_) {} // 📄 (v688) chegou foto/arquivo numa conversa fechada → Extrator
     allContacts = sortContacts(_ecoAplica(lista));
     window._contactsLoaded = true;
     _cabecalhoNome(); // 📱 a conversa abriu antes da lista: troca o número pelo nome
@@ -9872,6 +9882,222 @@ async function _achaLead(phone) {
   } catch (_) {}
   return _leadsExtras[phone] || null;
 }
+// 📄 (v688) DOCUMENTO QUE CHEGA NO WHATSAPP VAI SOZINHO PARA O EXTRATOR — ela (30/11): "as fotos de RG, contracheque e
+// comprovante que o cliente manda no FILAZ vão direto para o Extrator, que lê, salva na pasta do cliente e diz o que
+// ainda falta… Você não baixa nem anexa nada." / "apenas para o meu login" / "Não precisa ver a questão de estar legível".
+// O Extrator roda NO PC DELA (http://localhost:3000) — o servidor do FILAZ não enxerga o PC; quem entrega é esta página,
+// aberta no Chrome do PC, e SÓ no login dela (a mesma trava da IA) — vendedor, celular e outras contas não fazem nada.
+//   1) foto/PDF que o cliente manda → o Extrator diz que documento é (RG/CNH, contracheque, comprovante de endereço,
+//      extrato de consignações) ou "nenhum" (print, foto qualquer): cada arquivo é perguntado UMA vez só;
+//   2) chegou RG/CNH ou contracheque → depois de um instante sem chegar mais nada, os documentos do cliente são
+//      entregues ao Extrator numa página ESCONDIDA, que lê e salva na pasta do cliente (o que ele já fazia ao clicar);
+//   3) o painel do lead mostra o que chegou, o que falta, onde foi salvo — e deixa PRONTA a mensagem pedindo o que
+//      falta (ela só sai quando ela enviar). Lead com a etiqueta INSS não é lido sozinho (no Extrator ele usa o Corban):
+//      o botão "Abrir no Extrator" leva os documentos já anexados.
+const EXT_URL = 'http://localhost:3000';
+const _EXT_NOMES = { rg_cnh: 'RG/CNH', contracheque: 'Contracheque', comprovante_endereco: 'Comprovante de endereço', consignacoes: 'Extrato de consignações' };
+const _EXT_PEDIDO = { rg_cnh: 'RG ou CNH (frente e verso)', contracheque: 'o último contracheque', comprovante_endereco: 'um comprovante de endereço (conta de luz, água ou internet)' };
+const _extLiga = () => { try { return _contaTemIA() && podeAdmin() && !_ehCelular(); } catch (_) { return false; } };
+const _EXT_DIAS = 7 * 86400000;
+let _extMem = null; // { tipos: { chaveDaMensagem: { t, f, ts, mid, acc, mime, nome } }, st: { fone: { quando, ok, nome, salvo, erro, tipos, vazios, lidos } } }
+function _extEstado() {
+  if (_extMem) return _extMem;
+  try { _extMem = JSON.parse(localStorage.getItem(_uKey('filaz_extrator')) || 'null'); } catch (_) { _extMem = null; }
+  if (!_extMem || typeof _extMem !== 'object') _extMem = {};
+  _extMem.tipos = _extMem.tipos || {}; _extMem.st = _extMem.st || {};
+  return _extMem;
+}
+function _extGuarda() {
+  try {
+    const e = _extEstado(); const ks = Object.keys(e.tipos);
+    if (ks.length > 3000) ks.sort((a, b) => (e.tipos[a].ts || 0) - (e.tipos[b].ts || 0)).slice(0, ks.length - 2500).forEach(k => delete e.tipos[k]);
+    localStorage.setItem(_uKey('filaz_extrator'), JSON.stringify(e));
+  } catch (_) {}
+}
+// o Extrator está aberto neste PC? (pergunta no máximo a cada 30 s; fechado, a cada 60 s)
+let _extOla = { ok: false, em: 0 };
+async function _extVivo(forcar) {
+  if (!forcar && Date.now() - _extOla.em < (_extOla.ok ? 30000 : 60000)) return _extOla.ok;
+  let ok = false;
+  try {
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 2500);
+    const r = await fetch(EXT_URL + '/filaz/ola', { signal: ctl.signal }); clearTimeout(t);
+    const j = await r.json(); ok = !!(j && j.ok && j.filaz);
+  } catch (_) { ok = false; }
+  _extOla = { ok, em: Date.now() };
+  return ok;
+}
+const _extChave = m => String(m.wamid || m.id || '');
+const _extEhPdf = m => m.type === 'document' && (/pdf/i.test(String(m.media_mime_type || '')) || /\.pdf\s*\]?\s*$/i.test(String(m.content || '')));
+const _extServe = m => m && m.direction === 'inbound' && m.media_id && (m.type === 'image' || _extEhPdf(m)) && _extChave(m);
+const _extB64 = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = rej; r.readAsDataURL(blob); });
+async function _extBaixa(x) { // o arquivo como chegou (é o que vai para a pasta do cliente)
+  const u = SERVER_URL + '/media-proxy/' + encodeURIComponent(x.mid) + '?account_id=' + encodeURIComponent(x.acc || '') + (x.mime ? '&mime=' + encodeURIComponent(x.mime) : '');
+  const r = await fetch(u); if (!r.ok) throw new Error('não consegui baixar o arquivo');
+  const blob = await r.blob();
+  const pdf = /pdf/i.test(String(x.mime || blob.type || ''));
+  return { blob, media_type: pdf ? 'application/pdf' : (/png/i.test(blob.type) ? 'image/png' : 'image/jpeg') };
+}
+async function _extMiniatura(blob) { // para perguntar "que documento é" basta uma cópia pequena (mais barato)
+  const bmp = await createImageBitmap(blob); const MAX = 1000;
+  let w = bmp.width, h = bmp.height; if (w > MAX || h > MAX) { const k = MAX / Math.max(w, h); w = Math.round(w * k); h = Math.round(h * k); }
+  const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(bmp, 0, 0, w, h);
+  return String(c.toDataURL('image/jpeg', 0.8)).split(',')[1] || '';
+}
+// 1) que documento é cada arquivo novo desta conversa (uma pergunta por arquivo, um de cada vez)
+let _extFila = Promise.resolve();
+function _extConfere(phone, msgs) {
+  if (!_extLiga() || !phone || !Array.isArray(msgs)) return;
+  const e = _extEstado(); const agora = Date.now();
+  const novos = msgs.filter(_extServe).filter(m => !e.tipos[_extChave(m)] && agora - parseUTC(m.timestamp) < _EXT_DIAS).slice(-6);
+  if (!novos.length) return;
+  novos.forEach(m => { e.tipos[_extChave(m)] = { t: '', f: phone, ts: parseUTC(m.timestamp), mid: m.media_id, acc: m.account_id || '', mime: m.media_mime_type || '', nome: String(m.content || '').replace(/^\[Documento: ?/, '').replace(/\]$/, '').slice(0, 80) }; });
+  _extFila = _extFila.then(async () => {
+    let achou = false;
+    for (const m of novos) {
+      const k = _extChave(m), x = e.tipos[k]; if (!x || x.t) continue;
+      try {
+        if (!(await _extVivo())) { delete e.tipos[k]; continue; } // Extrator fechado: tenta de novo quando a conversa for vista
+        const a = await _extBaixa(x);
+        let data = '', mt = a.media_type;
+        if (mt === 'application/pdf') data = await _extB64(a.blob);
+        else { try { data = await _extMiniatura(a.blob); mt = 'image/jpeg'; } catch (_) { data = await _extB64(a.blob); } } // não deu para reduzir: vai como chegou
+        const r = await fetch(EXT_URL + '/filaz/detecta', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ file: { media_type: mt, data } }) });
+        const j = await r.json();
+        if (!r.ok || !j.type) { delete e.tipos[k]; window._extUltErro = String((j && j.error) || 'o Extrator não respondeu'); continue; }
+        x.t = _EXT_NOMES[j.type] ? j.type : 'nenhum';
+        if (x.t !== 'nenhum') achou = true;
+      } catch (err) { delete e.tipos[k]; }
+    }
+    _extGuarda();
+    if (achou) _extAgenda(phone);
+    _extPainel(phone);
+  }).catch(() => {});
+}
+// os documentos deste cliente que já foram reconhecidos (os mais novos de cada tipo; no máximo 2 por tipo)
+function _extDocs(phone) {
+  const e = _extEstado(); const agora = Date.now(); const por = {};
+  Object.keys(e.tipos).forEach(k => { const x = e.tipos[k]; if (x.f === phone && x.t && x.t !== 'nenhum' && agora - (x.ts || 0) < 30 * 86400000) (por[x.t] = por[x.t] || []).push(Object.assign({ k }, x)); });
+  Object.keys(por).forEach(t => { por[t] = por[t].sort((a, b) => b.ts - a.ts).slice(0, 2).reverse(); });
+  return por;
+}
+const _extEhInss = phone => { const c = (allContacts || []).find(x => x.phone === phone); return !!(c && (c.tags || []).some(t => /^inss$/i.test(String(t).trim()))); };
+const _extPrecisa = phone => _extEhInss(phone) ? ['rg_cnh', 'comprovante_endereco'] : ['rg_cnh', 'contracheque', 'comprovante_endereco'];
+// 2) lê e salva sozinho, um instante depois do último documento (o cliente costuma mandar vários em seguida)
+const _extTimers = {}; const _extLendo = {};
+function _extAgenda(phone) {
+  clearTimeout(_extTimers[phone]);
+  _extTimers[phone] = setTimeout(() => { delete _extTimers[phone]; _extLe(phone).catch(() => {}); }, window._EXT_ESPERA_MS >= 0 ? window._EXT_ESPERA_MS : 75000);
+  _extPainel(phone);
+}
+async function _extEntrega(phone) { // manda os documentos do cliente ao Extrator e devolve o código da entrega
+  const por = _extDocs(phone); const lista = Object.keys(por).reduce((t, k) => t.concat(por[k]), []);
+  if (!lista.length) throw new Error('nenhum documento reconhecido nesta conversa');
+  const c = (allContacts || []).find(x => x.phone === phone) || {};
+  const arquivos = [];
+  for (const x of lista) { const a = await _extBaixa(x); arquivos.push({ nome: 'FILAZ ' + String(phone).slice(-4) + ' ' + (arquivos.length + 1), media_type: a.media_type, data: await _extB64(a.blob), tipo: x.t }); }
+  const r = await fetch(EXT_URL + '/filaz/entrada', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fone: phone, nome: c.name || '', inss: _extEhInss(phone), arquivos }) });
+  const j = await r.json(); if (!r.ok || !j.id) throw new Error(j.error || 'o Extrator não aceitou os documentos');
+  return { id: j.id, chaves: lista.map(x => x.k).sort() };
+}
+let _extVez = Promise.resolve();
+function _extLe(phone) {
+  _extVez = _extVez.then(() => _extLeAgora(phone)).catch(() => {});
+  return _extVez;
+}
+async function _extLeAgora(phone) {
+  if (!_extLiga()) return;
+  const e = _extEstado(); const por = _extDocs(phone);
+  if (_extEhInss(phone) || !(por.rg_cnh || por.contracheque)) { _extPainel(phone); return; } // sem nome do cliente não há pasta; INSS é pelo botão
+  const chaves = Object.keys(por).reduce((t, k) => t.concat(por[k].map(x => x.k)), []).sort();
+  const st0 = e.st[phone];
+  if (st0 && st0.ok && JSON.stringify(st0.lidos || []) === JSON.stringify(chaves)) return; // estes mesmos documentos já foram lidos e salvos
+  if (!(await _extVivo(true))) { e.st[phone] = Object.assign({}, st0, { erro: 'O Extrator está fechado neste PC — abra o ABRIR EXTRATOR.bat.', quando: Date.now(), ok: false }); _extGuarda(); _extPainel(phone); return; }
+  _extLendo[phone] = true; _extPainel(phone);
+  let res = null;
+  try {
+    const ent = await _extEntrega(phone);
+    res = await new Promise((resolve) => {
+      const fr = document.createElement('iframe'); fr.id = 'ext-quadro'; fr.setAttribute('aria-hidden', 'true'); fr.setAttribute('allow', 'local-network-access'); /* (o Chrome novo pede licença para página falar com este PC) */ fr.style.cssText = 'position:fixed;left:-9999px;top:0;width:900px;height:700px;border:0;visibility:hidden';
+      const fim = (o) => { window.removeEventListener('message', ouve); clearTimeout(t); try { fr.remove(); } catch (_) {} resolve(o); };
+      const ouve = (ev) => { const d = ev.data; if (d && d.tipo === '__extratorFilaz' && d.id === ent.id && !d.carregado) fim(d); };
+      const t = setTimeout(() => fim({ ok: false, erro: 'o Extrator não respondeu a tempo' }), window._EXT_PRAZO_MS || 300000);
+      window.addEventListener('message', ouve);
+      fr.src = EXT_URL + '/?filaz=' + ent.id + '&auto=1';
+      document.body.appendChild(fr);
+    });
+    res.lidos = ent.chaves;
+  } catch (err) { res = { ok: false, erro: String((err && err.message) || err) }; }
+  delete _extLendo[phone];
+  e.st[phone] = { quando: Date.now(), ok: !!res.ok, nome: String(res.nome || ''), salvo: String(res.salvo || ''), erro: res.ok ? '' : String(res.erro || 'não deu certo'), tipos: res.tipos || [], vazios: String(res.vazios || ''), lidos: res.ok ? (res.lidos || []) : [] };
+  _extGuarda(); _extPainel(phone);
+  const c = (allContacts || []).find(x => x.phone === phone) || {};
+  try {
+    if (res.ok) showToast('📄 Extrator: documentos de ' + _nomeOuTel(c.name, phone) + ' lidos e salvos' + (res.salvo ? ' (' + String(res.salvo).replace(/^✓\s*Salvo em\s*/, '') + ')' : ''), 'ok', 7000);
+    else showToast('📄 Extrator: não consegui ler os documentos de ' + _nomeOuTel(c.name, phone) + ' — ' + e.st[phone].erro, 'err', 9000);
+  } catch (_) {}
+}
+// "Abrir no Extrator": a janela do Extrator, à vista, com os documentos já anexados (nada é lido sozinho ali)
+async function extAbrir(phone) {
+  const aba = window.open('about:blank', '_blank');
+  try {
+    if (!(await _extVivo(true))) throw new Error('O Extrator está fechado neste PC — abra o ABRIR EXTRATOR.bat.');
+    const ent = await _extEntrega(phone);
+    if (aba) aba.location.href = EXT_URL + '/?filaz=' + ent.id; else window.open(EXT_URL + '/?filaz=' + ent.id, '_blank');
+  } catch (err) { try { if (aba) aba.close(); } catch (_) {} showToast('Não consegui abrir no Extrator: ' + ((err && err.message) || err), 'err', 9000); }
+}
+// "Pedir o que falta": a mensagem fica PRONTA no campo — só sai quando ela enviar
+function extPedir(phone) {
+  const por = _extDocs(phone); const falta = _extPrecisa(phone).filter(t => !por[t]);
+  if (!falta.length || phone !== currentPhone) return;
+  const itens = falta.map(t => _EXT_PEDIDO[t]);
+  const lista = itens.length === 1 ? itens[0] : itens.slice(0, -1).join(', ') + ' e ' + itens[itens.length - 1];
+  const inp = document.getElementById('msg-input'); if (!inp) return;
+  inp.value = 'Para dar andamento, preciso também de ' + lista + '. Pode me enviar uma foto, por favor?';
+  try { inp.dispatchEvent(new Event('input', { bubbles: true })); inp.focus(); } catch (_) {}
+}
+// 3) o quadro "Documentos" no painel do lead
+function _extPainel(phone) {
+  const el = document.getElementById('lp-extrator'); if (!el) return;
+  if (!_extLiga() || window._lpPhone !== phone) { if (!_extLiga()) el.style.display = 'none'; return; }
+  const e = _extEstado(); const por = _extDocs(phone); const st = e.st[phone] || null;
+  const precisa = _extPrecisa(phone); const tem = Object.keys(por);
+  const pendentes = Object.keys(e.tipos).some(k => e.tipos[k].f === phone && !e.tipos[k].t);
+  if (!tem.length && !st && !pendentes) { el.style.display = 'none'; el.innerHTML = ''; return; }
+  const falta = precisa.filter(t => !por[t]);
+  const selo = (t, ok) => `<span class="ext-selo ${ok ? 'ok' : 'falta'}" data-tipo="${t}">${ok ? '✓' : '✗'} ${escHtml(_EXT_NOMES[t])}${ok && por[t].length > 1 ? ' (' + por[t].length + ')' : ''}</span>`;
+  let linha = '';
+  if (_extLendo[phone]) linha = 'Lendo no Extrator…';
+  else if (_extTimers[phone]) linha = 'Chegou documento — o Extrator lê em instantes…';
+  else if (pendentes) linha = 'Conferindo o que chegou…';
+  else if (st && st.ok) linha = '✓ Lido e salvo' + (st.salvo ? ': ' + escHtml(String(st.salvo).replace(/^✓\s*Salvo em\s*/, '')) : '');
+  else if (st && st.erro) linha = '⚠️ ' + escHtml(st.erro);
+  else if (_extEhInss(phone)) linha = 'Lead INSS: use "Abrir no Extrator" (lá ele busca os dados no Corban).';
+  else if (!(por.rg_cnh || por.contracheque)) linha = 'O Extrator lê sozinho quando chegar RG/CNH ou contracheque.';
+  el.style.display = '';
+  el.innerHTML = `<div class="lp-label">Documentos (Extrator)</div>
+    <div class="ext-selos">${precisa.map(t => selo(t, !!por[t])).join('')}${por.consignacoes ? selo('consignacoes', true) : ''}</div>
+    ${linha ? `<div id="ext-linha" class="ext-linha${st && st.erro && !_extLendo[phone] && !_extTimers[phone] ? ' erro' : ''}">${linha}</div>` : ''}
+    ${st && st.ok && st.vazios ? `<div class="ext-linha" id="ext-vazios" title="${escHtml(st.vazios)}">${escHtml(st.vazios.slice(0, 160))}${st.vazios.length > 160 ? '…' : ''}</div>` : ''}
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+      ${falta.length ? `<button class="lp-mini" id="ext-pedir" onclick="extPedir('${phone}')" title="Deixa pronta, no campo de mensagem, a frase pedindo o que falta (você confere e envia)">Pedir o que falta</button>` : ''}
+      ${tem.length ? `<button class="lp-mini" id="ext-abrir" onclick="extAbrir('${phone}')" title="Abre o Extrator com os documentos deste cliente já anexados">Abrir no Extrator</button>` : ''}
+    </div>`;
+}
+// conversa que NÃO está aberta: chegou foto/arquivo do cliente → confere também (sem marcar como lida)
+const _extVisto = {}; let _extBase = false;
+function _extChegou(lista) {
+  if (!_extLiga() || !Array.isArray(lista)) return;
+  const primeira = !_extBase; _extBase = true;
+  lista.slice(0, 80).forEach(c => {
+    if (!c || !c.phone) return;
+    const marca = String(c.last_message_at || '');
+    if (primeira) { _extVisto[c.phone] = marca; return; } // o que já estava na lista ao abrir o FILAZ não é "chegou agora"
+    if (_extVisto[c.phone] === marca) return; _extVisto[c.phone] = marca;
+    if (c.last_message_direction !== 'inbound' || !/^\[(Imagem|Documento)/.test(String(c.last_message_preview || ''))) return;
+    fetch(SERVER_URL + '/messages/' + encodeURIComponent(c.phone) + '?limite=30').then(r => r.json()).then(ms => { if (Array.isArray(ms)) _extConfere(c.phone, ms); }).catch(() => {});
+  });
+}
 async function renderLeadPanel(phone){
   window._lpPhone = phone; // conversa cujos detalhes estão abertos
   const p = document.getElementById('lead-panel');
@@ -9910,6 +10136,7 @@ async function renderLeadPanel(phone){
           </div>`}
       ${_ehFonePcInterno(phone) ? `<button class="lp-mini" id="lp-pc-juntar" style="margin-top:8px;width:100%;padding:8px 10px;font-size:13px" onclick="pcJuntarAbrir('${phone}')" title="Este cliente já tem conversa no FILAZ pelo número oficial? Junte as duas: o nome do FILAZ fica">🔗 Juntar com um lead do FILAZ</button>` : ''}
     </div>
+    <div class="lp-section" id="lp-extrator" style="display:none"></div>
     <div class="lp-section">
       <div class="lp-label">E-mail</div>
       <input id="lp-email" class="lp-input" type="email" placeholder="email@exemplo.com" autocomplete="off" />
@@ -10284,6 +10511,7 @@ async function lpAddTask(phone){
 function lpLoadMedia(phone){
   const el = document.getElementById('lp-media'); if (!el) return;
   if (phone !== currentPhone) return;
+  try { _extPainel(phone); _extConfere(phone, currentMessages); } catch (_) {} // 📄 (v688) documentos → Extrator (só no login dela, no PC)
   // URL IDÊNTICA à do chat (que abre certo): mesma conta e mesmo mime
   const acct = encodeURIComponent(currentAccountId || '');
   const _acct = () => acct;
@@ -11604,6 +11832,7 @@ async function loadMessages(phone, scroll = true, opt = null) {
     // (antes punha o botão sempre — até em conversa de 2 mensagens)
     if (_doCache && window._semTetoMsgs !== phone && msgs.length >= _MSGS_CACHE_N) _msgsAntigas = -1;
     currentMessages = msgs; // guarda para a galeria de mídias
+    try { if (phone === currentPhone) _extConfere(phone, msgs); } catch (_) {} // 📄 (v688) foto/PDF do cliente → Extrator (só no login dela, no PC)
     // JÁ RESPONDI: a última mensagem da conversa é MINHA → a divisória "não lidas" sai.
     // Ela some no envio, mas não quando a resposta saiu de OUTRO aparelho (ou por áudio):
     // aí, ao subir a conversa, aparecia "1 mensagem não lida" com a última mensagem sendo minha.
