@@ -2752,7 +2752,7 @@ window.addEventListener('load', initAuth);
 <div id="faixa-parada" style="display:none;background:#c0392b;color:#fff;font-size:13px;font-weight:700;padding:7px 14px;text-align:center;position:relative;z-index:50">⛔ PARADA GERAL: bots e gotejamento parados <span id="faixa-parada-desde" style="font-weight:500"></span> — nada é enviado. <button onclick="paradaGeral(false)" style="margin-left:10px;background:#fff;color:#c0392b;border:0;border-radius:12px;padding:3px 12px;font-weight:700;cursor:pointer;font-family:inherit">▶ Retomar</button></div>
 <!-- TOPBAR -->
 <div id="topbar">
-  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v688</span></h1>
+  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v689</span></h1>
   <span id="server-status"><span id="server-dot"></span><span id="server-url-label">não conectado</span></span>
   <button id="btn-push" onclick="enablePushNotifications()" title="Receber notificações de novas mensagens"
     style="display:none;background:#fff;color:#00806a;border:1px solid #00a884;border-radius:14px;font-weight:600;padding:4px 10px;font-size:12px"><i class=ic-bell></i> Ativar avisos</button>
@@ -3657,7 +3657,7 @@ window.addEventListener('load', initAuth);
     <label style="display:flex;align-items:center;gap:6px;color:#131c20;font-size:13px;cursor:pointer">
       <input type="checkbox" id="bot-active-check" checked /> Ativo
     </label>
-    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v688</span>
+    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v689</span>
     <button class="btn-secondary" onclick="organizeBot()" title="Reorganizar os nós automaticamente" style="margin-left:auto">Organizar</button>
     <button class="btn-primary" onclick="saveBotFlow()">Salvar</button>
   </div>
@@ -3731,7 +3731,7 @@ window.addEventListener('unhandledrejection', function (ev) {
 
 // ── ATUALIZAÇÃO AUTOMÁTICA: o app confere a cada 30s se há versão nova
 // publicada (version.txt) e se ATUALIZA SOZINHO — sem recarregar na mão.
-const APP_VER = 688;
+const APP_VER = 689;
 async function _checkAppUpdate() {
   try {
     const r = await fetch('/version.txt?_t=' + Date.now(), { cache: 'no-store' });
@@ -7283,7 +7283,7 @@ document.addEventListener('keydown', (e) => {
     try { if (!fez && document.getElementById('react-picker')) { closeReactPicker(); fez = true; } } catch (_) {}
     try { if (!fez && document.getElementById('email-menu')?.style.display === 'block') { fechaEmailMenu(); fez = true; } } catch (_) {}
     try { if (!fez && document.getElementById('msg-menu')?.style.display === 'block') { closeMsgMenu(); fez = true; } } catch (_) {}
-    try { if (!fez && document.getElementById('contact-menu')?.style.display === 'block') { closeContactMenu(); fez = true; } } catch (_) {}
+    try { if (!fez && (document.getElementById('contact-menu')?.style.display === 'block' || (typeof _espiaFone !== 'undefined' && _espiaFone))) { closeContactMenu(); fez = true; } } catch (_) {}
     try { if (!fez && document.getElementById('reply-bar')?.style.display === 'flex') { cancelReply(); fez = true; } } catch (_) {}
     try { if (!fez && typeof _selMode !== 'undefined' && _selMode) { exitSelMode(); fez = true; } } catch (_) {}
     if (fez) e.preventDefault();
@@ -7922,7 +7922,13 @@ function openContactMenu(ev, phone) {
   const menu = document.getElementById('contact-menu');
   if (!menu) return;
   const temNaoLida = c && (c.unread_count || 0) > 0;
+  // 👁 (v689) Ela (01/12, print): "Quando clico com o botão direito mostra a prévia, não quero isso, quero que a opção de
+  // prévia fique com as outras opções: Favoritar conversa, Passar para, etc". No COMPUTADOR o cartão de espiar não abre
+  // mais sozinho com o menu: virou a opção "Ver prévia". No celular segue como ela pediu em 27/11 (segurar o dedo abre o
+  // cartão em cima e o menu embaixo, igual ao WhatsApp).
+  const _noPc = !_ehCelular();
   menu.innerHTML =
+    (_noPc ? `<div class="cm-item" id="cm-espiar" onclick="_espiaDoMenu('${phone}')" title="Mostra as últimas mensagens sem entrar na conversa e sem marcar como lida">👁 Ver prévia</div>` : '') +
     (temNaoLida
       ? `<div class="cm-item" onclick="markContactRead('${phone}');closeContactMenu()">✓ Marcar como lida</div>`
       : `<div class="cm-item" onclick="markContactUnread('${phone}');closeContactMenu()"><i class=ic-circle></i> Marcar como não lida</div>`) +
@@ -7953,7 +7959,14 @@ function openContactMenu(ev, phone) {
   if (y + mh > window.innerHeight - 8 && acima >= 8) y = acima;
   menu.style.left = Math.max(8, Math.min(x, window.innerWidth  - mw - 8)) + 'px';
   menu.style.top  = Math.max(8, Math.min(y, window.innerHeight - mh - 8)) + 'px';
-  try { _espiaAbre(phone, ev); } catch (_) {} // 👁 (v682) o cartão com as mensagens abre junto — sem marcar como lida
+  _menuEv = { clientX: ev.clientX, clientY: ev.clientY };
+  if (!_noPc) { try { _espiaAbre(phone, ev); } catch (_) {} } // 👁 (v682) celular: o cartão com as mensagens abre junto — sem marcar como lida
+}
+// (v689) "Ver prévia" do menu (computador): o cartão abre ao lado de onde o menu estava e o menu some; clicar fora ou Esc fecha
+let _menuEv = null;
+function _espiaDoMenu(phone) {
+  try { _espiaAbre(phone, _menuEv); } catch (_) {}
+  const m = document.getElementById('contact-menu'); if (m) m.style.display = 'none';
 }
 function closeContactMenu() {
   const m = document.getElementById('contact-menu');
