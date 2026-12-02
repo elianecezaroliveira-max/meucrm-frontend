@@ -1377,6 +1377,8 @@ body.dark .tt-grade { background:#111b21 }
 
 #bot-run-banner { display:none;background:#ffffff;padding:6px 14px;font-size:12px;color:#667781;border-top:1px solid #e9edef;flex-shrink:0; }
 #bot-run-banner.visible { display:flex;align-items:center;gap:8px; }
+#bot-parado-banner { display:none;background:#fff8e6;padding:6px 14px;font-size:12px;color:#54656f;border-top:1px solid #f0e2b6;flex-shrink:0; }
+#bot-parado-banner.visible { display:flex;align-items:center;gap:8px; }
 
 /* ═══════════════════════════════════════
    MOBILE / PWA  — breakpoint 768px
@@ -2752,7 +2754,7 @@ window.addEventListener('load', initAuth);
 <div id="faixa-parada" style="display:none;background:#c0392b;color:#fff;font-size:13px;font-weight:700;padding:7px 14px;text-align:center;position:relative;z-index:50">⛔ PARADA GERAL: bots e gotejamento parados <span id="faixa-parada-desde" style="font-weight:500"></span> — nada é enviado. <button onclick="paradaGeral(false)" style="margin-left:10px;background:#fff;color:#c0392b;border:0;border-radius:12px;padding:3px 12px;font-weight:700;cursor:pointer;font-family:inherit">▶ Retomar</button></div>
 <!-- TOPBAR -->
 <div id="topbar">
-  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v693</span></h1>
+  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v695</span></h1>
   <span id="server-status"><span id="server-dot"></span><span id="server-url-label">não conectado</span></span>
   <button id="btn-push" onclick="enablePushNotifications()" title="Receber notificações de novas mensagens"
     style="display:none;background:#fff;color:#00806a;border:1px solid #00a884;border-radius:14px;font-weight:600;padding:4px 10px;font-size:12px"><i class=ic-bell></i> Ativar avisos</button>
@@ -3657,7 +3659,7 @@ window.addEventListener('load', initAuth);
     <label style="display:flex;align-items:center;gap:6px;color:#131c20;font-size:13px;cursor:pointer">
       <input type="checkbox" id="bot-active-check" checked /> Ativo
     </label>
-    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v693</span>
+    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v695</span>
     <button class="btn-secondary" onclick="organizeBot()" title="Reorganizar os nós automaticamente" style="margin-left:auto">Organizar</button>
     <button class="btn-primary" onclick="saveBotFlow()">Salvar</button>
   </div>
@@ -3731,7 +3733,7 @@ window.addEventListener('unhandledrejection', function (ev) {
 
 // ── ATUALIZAÇÃO AUTOMÁTICA: o app confere a cada 30s se há versão nova
 // publicada (version.txt) e se ATUALIZA SOZINHO — sem recarregar na mão.
-const APP_VER = 693;
+const APP_VER = 695;
 async function _checkAppUpdate() {
   try {
     const r = await fetch('/version.txt?_t=' + Date.now(), { cache: 'no-store' });
@@ -8703,6 +8705,12 @@ async function selectContact(phone, name, accountId) {
       <span>Bot ativo:</span>
       <span id="bot-run-name" style="color:#00a884;font-weight:600"></span>
       <button onclick="stopActiveBotRun()" style="margin-left:auto;background:none;border:1px solid #6b7280;color:#667781;padding:2px 8px;border-radius:4px;cursor:pointer;font-size:11px">■ Parar</button>
+    </div>
+    <!-- ▶ (v695) o bot parou porque o lead respondeu: ela pode retomar de onde parou (nada volta sozinho) -->
+    <div id="bot-parado-banner">
+      <span>⏸ Bot <span id="bot-parado-nome" style="color:#b26a00;font-weight:600"></span> parou porque o lead respondeu</span>
+      <button id="bot-parado-retomar" onclick="botParadoRetomar()" title="O bot continua do passo seguinte, sem repetir o que já saiu" style="margin-left:auto;background:#00a884;border:none;color:#fff;padding:3px 10px;border-radius:4px;cursor:pointer;font-size:11px;font-weight:700">▶ Retomar de onde parou</button>
+      <button id="bot-parado-dispensar" onclick="botParadoDispensar()" title="Não retomar — tirar este aviso" style="background:none;border:none;color:#8696a0;cursor:pointer;font-size:14px;line-height:1;padding:0 2px">✕</button>
     </div>
     <div id="input-area">
       <div id="bloq-aviso"><span>⛔ Você bloqueou este contato. Ele não consegue te mandar mensagem e nada é enviado para ele.</span><button onclick="toggleBloqueio(currentPhone)">Desbloquear</button></div>
@@ -24979,7 +24987,7 @@ function renderConfigPanel(node) {
         <input type="checkbox" id="cfg-parar-resp" ${parar?'checked':''} style="margin-top:2px;width:16px;height:16px;accent-color:#00a884;cursor:pointer">
         <span style="font-size:13px;color:#131c20;line-height:1.4">
           <b>Parar se o lead responder</b>
-          <div style="font-size:12px;color:#667781;margin-top:2px">Qualquer mensagem do lead encerra a sequência — inclusive no meio de um cronômetro. Passos "Aguardar resposta" continuam funcionando normalmente.</div>
+          <div style="font-size:12px;color:#667781;margin-top:2px">Qualquer mensagem do lead (texto, foto, áudio, documento…) encerra a sequência — inclusive no meio de um cronômetro — e a conversa fica como <b>não lida</b>. Passos "Aguardar resposta" continuam funcionando normalmente.</div>
         </span>
       </label>`;
     document.getElementById('cfg-parar-resp').addEventListener('change', function(){
@@ -25443,7 +25451,7 @@ function removeOption(idx) {
 async function checkActiveBotRun(phone) {
   _activeBotRun = null;
   const banner = document.getElementById('bot-run-banner');
-  if (!banner || !phone) { if(banner) banner.classList.remove('visible'); return; }
+  if (!banner || !phone) { if(banner) banner.classList.remove('visible'); _botParadoConfere(null); return; }
   try {
     const r = await fetch(SERVER_URL+'/bot-runs/contact/'+phone);
     const runs = await r.json();
@@ -25451,10 +25459,50 @@ async function checkActiveBotRun(phone) {
       _activeBotRun = runs[0];
       document.getElementById('bot-run-name').textContent = runs[0].bots?.name || 'Bot';
       banner.classList.add('visible');
+      _botParadoConfere(null); // bot em andamento: não há o que retomar
     } else {
       banner.classList.remove('visible');
+      _botParadoConfere(phone);
     }
   } catch(e) { if(banner) banner.classList.remove('visible'); }
+}
+// ▶ (v695) RETOMAR DE ONDE PAROU — ela: "para esses que parar o bot por conta da resposta, tem a opção de
+// retomar onde parou?". Quando o bot para porque o lead respondeu, a conversa mostra a faixa amarela com
+// "▶ Retomar de onde parou". Nada volta sozinho: só com o clique dela (e a confirmação mostra o próximo passo).
+let _botParado = null;
+async function _botParadoConfere(phone) {
+  const f = document.getElementById('bot-parado-banner'); if (!f) return;
+  _botParado = null; f.classList.remove('visible');
+  if (!phone) return;
+  try {
+    const d = await (await fetch(SERVER_URL + '/bot-runs/parado/' + encodeURIComponent(phone))).json();
+    if (phone !== currentPhone || !d || !d.id || _activeBotRun) return; // (ela já trocou de conversa, ou há bot em andamento)
+    _botParado = d;
+    document.getElementById('bot-parado-nome').textContent = d.bot || '';
+    f.classList.add('visible');
+  } catch (_) {}
+}
+let _botParadoIndo = false;
+async function botParadoRetomar() {
+  const d = _botParado; if (!d || _botParadoIndo) return;
+  _botParadoIndo = true; // (dois toques = um pedido só; o servidor também só aceita o primeiro)
+  let ok = false;
+  try { ok = await vConfirm({ titulo: '▶ Retomar bot', texto: 'O bot "' + (d.bot || 'Bot') + '" continua de onde parou, sem repetir o que já saiu.' + (d.proximo ? '\n\nAgora ele ' + d.proximo + '.' : ''), confirmar: 'Retomar' }); } catch (_) {}
+  if (!ok) { _botParadoIndo = false; return; }
+  try {
+    const r = await fetch(SERVER_URL + '/bot-runs/' + encodeURIComponent(d.id) + '/retomar', { method: 'POST' });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || j.error) showToast(j.error || 'Não consegui retomar o bot.', 'err', 6000);
+    else showToast(j.fim ? 'O bot já estava no fim — não havia mais nada para enviar.' : j.esperando ? '▶ Bot retomado — segue quando o cronômetro terminar.' : '▶ Bot retomado.', 'ok', 3500);
+  } catch (_) { showToast('Não consegui retomar o bot.', 'err'); }
+  _botParadoIndo = false;
+  checkActiveBotRun(currentPhone);
+}
+async function botParadoDispensar() {
+  const d = _botParado; if (!d) return;
+  const f = document.getElementById('bot-parado-banner'); if (f) f.classList.remove('visible');
+  _botParado = null;
+  try { await fetch(SERVER_URL + '/bot-runs/' + encodeURIComponent(d.id) + '/dispensar', { method: 'POST' }); } catch (_) {}
 }
 
 // A faixa "bot em andamento" se confere sozinha a cada 15s: quando o bot chega
@@ -25465,6 +25513,8 @@ setInterval(() => {
     if (b && b.classList.contains('visible') && currentPhone) checkActiveBotRun(currentPhone);
   } catch (_) {}
 }, 15000);
+// (▶ v695: é este mesmo conferir que faz a faixa "Retomar de onde parou" aparecer sozinha quando o lead
+//  responde com a conversa aberta — a faixa "Bot ativo" some e a amarela entra no lugar)
 
 async function stopActiveBotRun() {
   if (!_activeBotRun) return;
