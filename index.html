@@ -2754,7 +2754,7 @@ window.addEventListener('load', initAuth);
 <div id="faixa-parada" style="display:none;background:#c0392b;color:#fff;font-size:13px;font-weight:700;padding:7px 14px;text-align:center;position:relative;z-index:50">⛔ PARADA GERAL: bots e gotejamento parados <span id="faixa-parada-desde" style="font-weight:500"></span> — nada é enviado. <button onclick="paradaGeral(false)" style="margin-left:10px;background:#fff;color:#c0392b;border:0;border-radius:12px;padding:3px 12px;font-weight:700;cursor:pointer;font-family:inherit">▶ Retomar</button></div>
 <!-- TOPBAR -->
 <div id="topbar">
-  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v697</span></h1>
+  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v698</span></h1>
   <span id="server-status"><span id="server-dot"></span><span id="server-url-label">não conectado</span></span>
   <button id="btn-push" onclick="enablePushNotifications()" title="Receber notificações de novas mensagens"
     style="display:none;background:#fff;color:#00806a;border:1px solid #00a884;border-radius:14px;font-weight:600;padding:4px 10px;font-size:12px"><i class=ic-bell></i> Ativar avisos</button>
@@ -3659,7 +3659,7 @@ window.addEventListener('load', initAuth);
     <label style="display:flex;align-items:center;gap:6px;color:#131c20;font-size:13px;cursor:pointer">
       <input type="checkbox" id="bot-active-check" checked /> Ativo
     </label>
-    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v697</span>
+    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v698</span>
     <button class="btn-secondary" onclick="organizeBot()" title="Reorganizar os nós automaticamente" style="margin-left:auto">Organizar</button>
     <button class="btn-primary" onclick="saveBotFlow()">Salvar</button>
   </div>
@@ -3733,7 +3733,7 @@ window.addEventListener('unhandledrejection', function (ev) {
 
 // ── ATUALIZAÇÃO AUTOMÁTICA: o app confere a cada 30s se há versão nova
 // publicada (version.txt) e se ATUALIZA SOZINHO — sem recarregar na mão.
-const APP_VER = 697;
+const APP_VER = 698;
 async function _checkAppUpdate() {
   try {
     const r = await fetch('/version.txt?_t=' + Date.now(), { cache: 'no-store' });
@@ -5885,6 +5885,7 @@ function notifyTypingThrottled() {
 // na memória ("sugerido → enviado") — é assim que a IA aprende com ela.
 let _iaSug = null;              // { phone, chave, msgs, usadas:Set, noCampo, enviadas:[], lead, contexto }
 const _iaSugFeitas = new Set(); // "fone|idDaÚltimaMsg" já pedidos — nunca pede duas vezes a mesma
+const _iaSugDia = {}; // (v698) em que dia cada uma foi pedida (ver _iaSugAvalia)
 const _iaSugFalhas = {};        // chave → quando o pedido falhou (servidor reiniciando, sem rede): tenta de novo depois
 let _iaSugStatus = null;        // { ligada, chave, memoria } vindo do servidor
 let _iaSugTimer = null;
@@ -5911,7 +5912,11 @@ function _iaSugAvalia(phone, msgs) {
     _iaSugPinta(); return;
   }
   const chave = phone + '|' + ult.id;
-  if (_iaSugFeitas.has(chave)) { _iaSugPinta(); return; }
+  // 👋 (v698) virou o dia com a página aberta: pede de novo UMA vez (o servidor devolve a mesma sugestão guardada,
+  // agora com a saudação de retomada — /dia ou /tarde — na frente; não é uma chamada nova à IA)
+  const _hojeSug = new Date().toDateString();
+  if (_iaSugFeitas.has(chave) && (_iaSugDia[chave] || _hojeSug) === _hojeSug) { _iaSugPinta(); return; }
+  _iaSugDia[chave] = _hojeSug;
   // pedido anterior desta fala falhou (ex.: servidor reiniciando no DEPLOY)? espera 20 s e tenta de novo
   if (_iaSugFalhas[chave] && Date.now() - _iaSugFalhas[chave] < 20000) { _iaSugPinta(); return; }
   _iaSugFeitas.add(chave);
@@ -21257,7 +21262,15 @@ function _iaCotaHtml(cota) {
 function _iaPlacarHtml(pl) {
   if (!pl || !pl.dias7) return '';
   const linha = (p, rot) => p.sugeridas ? rot + ': <b>' + (p.aproveitamento_pct == null ? '—' : p.aproveitamento_pct + '%') + '</b> aproveitadas (' + p.aceitas + ' aceitas + ' + p.editadas + ' editadas de ' + p.sugeridas + ' sugeridas; ' + p.aprendidos + ' aprendidos)' : rot + ': nenhuma sugestão ainda';
-  return '<div id="ia-placar" style="margin-top:6px;font-size:12px;color:#54656f">🏆 ' + linha(pl.dias7, '7 dias') + '<br>🏆 ' + linha(pl.dias30, '30 dias') + '</div>';
+  // 📊 (v698) CONTADOR DE VERDADE: cada resposta dela a um lead conta uma vez, com o aparelho e se havia sugestão
+  // pronta. O placar de cima sai da memória e engana (resposta repetida não entra; o aprendizado regrava o exemplo).
+  const real = (p, rot) => !p || !p.r ? rot + ': nenhuma resposta contada ainda'
+    : rot + ': <b>' + (p.aproveitamento_pct == null ? '—' : p.aproveitamento_pct + '%') + '</b> — usou ' + p.u + ' de ' + p.pc_s + ' sugestões prontas (' + p.a + ' do jeito que vieram)'
+      + ' · ' + p.r + ' respostas: ' + p.pc + ' no PC, ' + p.cel + ' no celular'
+      + ((p.pc_v || p.pc_n) ? ' · no PC sem sugestão: ' + p.pc_v + ' a IA não teve o que sugerir, ' + p.pc_n + ' ainda não estava pronta' : '');
+  const blocoReal = pl.real ? '<div id="ia-placar-real" style="margin-top:6px;font-size:12px;color:#131c20;background:#f0f2f5;border-radius:8px;padding:6px 8px"><b>📊 Contador de verdade</b>' + (pl.real.desde ? ' <span style="color:#8696a0">(desde ' + escHtml(String(pl.real.desde).split('-').reverse().join('/')) + ')</span>' : '')
+    + '<br>' + real(pl.real.hoje, 'Hoje') + '<br>' + real(pl.real.dias7, '7 dias') + '<br>' + real(pl.real.dias30, '30 dias') + '</div>' : '';
+  return '<div id="ia-placar" style="margin-top:6px;font-size:12px;color:#54656f">🏆 ' + linha(pl.dias7, '7 dias') + '<br>🏆 ' + linha(pl.dias30, '30 dias') + ' <span style="color:#8696a0">(estimativa pela memória)</span></div>' + blocoReal;
 }
 async function iaMemLimpa(btn) {
   const el = document.getElementById('ia-mem-msg');
