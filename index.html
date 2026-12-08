@@ -2756,7 +2756,7 @@ window.addEventListener('load', initAuth);
 <div id="faixa-parada" style="display:none;background:#c0392b;color:#fff;font-size:13px;font-weight:700;padding:7px 14px;text-align:center;position:relative;z-index:50">⛔ PARADA GERAL: bots e gotejamento parados <span id="faixa-parada-desde" style="font-weight:500"></span> — nada é enviado. <button onclick="paradaGeral(false)" style="margin-left:10px;background:#fff;color:#c0392b;border:0;border-radius:12px;padding:3px 12px;font-weight:700;cursor:pointer;font-family:inherit">▶ Retomar</button></div>
 <!-- TOPBAR -->
 <div id="topbar">
-  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v702</span></h1>
+  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v704</span></h1>
   <span id="server-status"><span id="server-dot"></span><span id="server-url-label">não conectado</span></span>
   <button id="btn-push" onclick="enablePushNotifications()" title="Receber notificações de novas mensagens"
     style="display:none;background:#fff;color:#00806a;border:1px solid #00a884;border-radius:14px;font-weight:600;padding:4px 10px;font-size:12px"><i class=ic-bell></i> Ativar avisos</button>
@@ -3377,6 +3377,7 @@ window.addEventListener('load', initAuth);
   <div class="mp-card" style="max-width:min(94vw,500px);width:100%;background:#fff;border-radius:14px;overflow:hidden;display:flex;flex-direction:column;max-height:92vh">
     <div class="mp-top" style="padding:10px 14px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #e9edef">
       <b style="font-size:14px" id="mp-title">Enviar foto</b>
+      <span id="mp-editar" onclick="fotoEditar(0)" style="display:none" title="Recortar, girar, desenhar, escrever ou borrar antes de enviar">✏️ Editar</span>
       <span onclick="closeMediaPreview()" style="cursor:pointer;color:#667781;font-size:18px;padding:2px 6px">✕</span>
     </div>
     <div id="mp-holder" style="flex:1;min-height:120px;display:flex;align-items:center;justify-content:center;background:#0b141a;overflow:hidden"></div>
@@ -3661,7 +3662,7 @@ window.addEventListener('load', initAuth);
     <label style="display:flex;align-items:center;gap:6px;color:#131c20;font-size:13px;cursor:pointer">
       <input type="checkbox" id="bot-active-check" checked /> Ativo
     </label>
-    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v702</span>
+    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v704</span>
     <button class="btn-secondary" onclick="organizeBot()" title="Reorganizar os nós automaticamente" style="margin-left:auto">Organizar</button>
     <button class="btn-primary" onclick="saveBotFlow()">Salvar</button>
   </div>
@@ -3735,7 +3736,7 @@ window.addEventListener('unhandledrejection', function (ev) {
 
 // ── ATUALIZAÇÃO AUTOMÁTICA: o app confere a cada 30s se há versão nova
 // publicada (version.txt) e se ATUALIZA SOZINHO — sem recarregar na mão.
-const APP_VER = 702;
+const APP_VER = 704;
 async function _checkAppUpdate() {
   try {
     const r = await fetch('/version.txt?_t=' + Date.now(), { cache: 'no-store' });
@@ -9986,15 +9987,21 @@ function _extGuarda() {
 let _extOla = { ok: false, em: 0 };
 async function _extVivo(forcar) {
   if (!forcar && Date.now() - _extOla.em < (_extOla.ok ? 30000 : 60000)) return _extOla.ok;
-  let ok = false;
+  let ok = false, det = 0;
   try {
     const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 2500);
     const r = await fetch(EXT_URL + '/filaz/ola', { signal: ctl.signal }); clearTimeout(t);
-    const j = await r.json(); ok = !!(j && j.ok && j.filaz);
+    const j = await r.json(); ok = !!(j && j.ok && j.filaz); det = ok ? (Number(j.detector) || 1) : 0;
   } catch (_) { ok = false; }
-  _extOla = { ok, em: Date.now() };
+  _extOla = { ok, em: Date.now(), det };
   return ok;
 }
+// 🔁 (v703) Ela (09/12, a fatura da Energisa em PDF com "✗ Comprovante de endereço"): "Porque não reconheceu o comprovante
+// de endereço? O extrator sempre reconhece". O detector do Extrator respondia "nenhum" para a conta de luz — e o FILAZ
+// guarda a resposta para não perguntar duas vezes. O Extrator foi ensinado (ele avisa "detector: 2" no /filaz/ola); o que
+// um detector MAIS ANTIGO chamou de "nenhum" é perguntado de novo, UMA vez, ao detector novo. Sozinho, ao ver a conversa.
+const _EXT_DET = 2;
+const _extRepergunta = x => !!(x && x.t === 'nenhum' && (x.v || 1) < _EXT_DET);
 const _extChave = m => String(m.wamid || m.id || '');
 const _extEhPdf = m => m.type === 'document' && (/pdf/i.test(String(m.media_mime_type || '')) || /\.pdf\s*\]?\s*$/i.test(String(m.content || '')));
 const _extServe = m => m && m.direction === 'inbound' && m.media_id && (m.type === 'image' || _extEhPdf(m)) && _extChave(m);
@@ -10017,25 +10024,35 @@ let _extFila = Promise.resolve();
 function _extConfere(phone, msgs) {
   if (!_extLiga() || !phone || !Array.isArray(msgs)) return;
   const e = _extEstado(); const agora = Date.now();
-  const novos = msgs.filter(_extServe).filter(m => !e.tipos[_extChave(m)] && agora - parseUTC(m.timestamp) < _EXT_DIAS).slice(-6);
+  const cand = msgs.filter(_extServe).filter(m => agora - parseUTC(m.timestamp) < _EXT_DIAS);
+  // (v703) há "nenhum" de um detector antigo? só pergunto de novo se o Extrator aberto JÁ é o novo (ele diz no /filaz/ola)
+  const detNovo = (_extOla.det || 0) >= _EXT_DET;
+  if (!detNovo && !window._extDetVendo && cand.some(m => _extRepergunta(e.tipos[_extChave(m)]))) {
+    window._extDetVendo = true;
+    _extVivo().then(() => { window._extDetVendo = false; if ((_extOla.det || 0) >= _EXT_DET) _extConfere(phone, msgs); }).catch(() => { window._extDetVendo = false; });
+  }
+  const novos = cand.filter(m => { const x = e.tipos[_extChave(m)]; return !x || (detNovo && _extRepergunta(x) && !(x.denovo && agora - x.denovo < 120000)); }).slice(-6);
   if (!novos.length) return;
-  novos.forEach(m => { e.tipos[_extChave(m)] = { t: '', f: phone, ts: parseUTC(m.timestamp), mid: m.media_id, acc: m.account_id || '', mime: m.media_mime_type || '', nome: String(m.content || '').replace(/^\[Documento: ?/, '').replace(/\]$/, '').slice(0, 80) }; });
+  novos.forEach(m => { const k = _extChave(m); if (e.tipos[k]) { e.tipos[k].denovo = agora; return; }
+    e.tipos[k] = { t: '', f: phone, ts: parseUTC(m.timestamp), mid: m.media_id, acc: m.account_id || '', mime: m.media_mime_type || '', nome: String(m.content || '').replace(/^\[Documento: ?/, '').replace(/\]$/, '').slice(0, 80) }; });
   _extFila = _extFila.then(async () => {
     let achou = false;
     for (const m of novos) {
-      const k = _extChave(m), x = e.tipos[k]; if (!x || x.t) continue;
+      const k = _extChave(m), x = e.tipos[k]; if (!x || (x.t && !x.denovo)) continue;
+      const desiste = () => { if (x.denovo) delete x.denovo; else delete e.tipos[k]; }; // (a repergunta que falha fica como estava: tenta de novo depois)
       try {
-        if (!(await _extVivo())) { delete e.tipos[k]; continue; } // Extrator fechado: tenta de novo quando a conversa for vista
+        if (!(await _extVivo())) { desiste(); continue; } // Extrator fechado: tenta de novo quando a conversa for vista
         const a = await _extBaixa(x);
         let data = '', mt = a.media_type;
         if (mt === 'application/pdf') data = await _extB64(a.blob);
         else { try { data = await _extMiniatura(a.blob); mt = 'image/jpeg'; } catch (_) { data = await _extB64(a.blob); } } // não deu para reduzir: vai como chegou
         const r = await fetch(EXT_URL + '/filaz/detecta', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ file: { media_type: mt, data } }) });
         const j = await r.json();
-        if (!r.ok || !j.type) { delete e.tipos[k]; window._extUltErro = String((j && j.error) || 'o Extrator não respondeu'); continue; }
+        if (!r.ok || !j.type) { desiste(); window._extUltErro = String((j && j.error) || 'o Extrator não respondeu'); continue; }
         x.t = _EXT_NOMES[j.type] ? j.type : 'nenhum';
+        x.v = _extOla.det || 1; delete x.denovo; // (v703) qual detector respondeu
         if (x.t !== 'nenhum') achou = true;
-      } catch (err) { delete e.tipos[k]; }
+      } catch (err) { desiste(); }
     }
     _extGuarda();
     if (achou) _extAgenda(phone);
@@ -13907,6 +13924,7 @@ function _anexoGrandePinta() {
   const ehVideo = f.type.startsWith('video/');
   ag.innerHTML = `<button class="ag-x" onclick="closeMediaPreview()" title="Cancelar envio (Esc)">✕</button>
     <div class="ag-nome">${escHtml(f.name || '')}${_previewList.length > 1 ? ' · ' + (_anxSel + 1) + ' de ' + _previewList.length : ''}</div>
+    ${window._fotoEditavel && window._fotoEditavel(f) ? `<button class="ag-edit" id="ag-edit" onclick="fotoEditar(_anxSel)" title="Recortar, girar, desenhar, escrever ou borrar antes de enviar">✏️ Editar</button>` : ''}
     ${ehVideo ? `<video src="${url}" controls playsinline></video>` : `<img src="${url}" alt="">`}`;
   ag.style.top = ma.offsetTop + 'px'; ag.style.height = ma.offsetHeight + 'px';
   ag.classList.add('on');
@@ -13936,6 +13954,8 @@ function _renderMediaPreview() {
   const tt = document.getElementById('mp-title');
   const cp = document.getElementById('mp-caption');
   if (!ov || !hd) return;
+  // ✏️ (v704) uma foto só: o "Editar" fica no alto da prévia (várias: um lápis em cada miniatura)
+  try { const ed = document.getElementById('mp-editar'); if (ed) ed.style.display = (_previewList.length === 1 && window._fotoEditavel && window._fotoEditavel(_previewList[0])) ? '' : 'none'; } catch (_) {}
   if (tt) tt.textContent = _previewList.length === 1
     ? (_previewList[0].type.startsWith('image/') ? 'Enviar foto' : 'Enviar vídeo')
     : `Enviar ${_previewList.length} arquivos`;
@@ -13953,6 +13973,7 @@ function _renderMediaPreview() {
           : `<video src="${url}" muted style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;display:block"></video>`;
         return `<div style="position:relative">${thumb}
           <span onclick="_rmPreview(${i})" title="Remover" style="position:absolute;top:4px;right:4px;background:rgba(11,20,26,.75);color:#fff;width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;cursor:pointer">✕</span>
+          ${window._fotoEditavel && window._fotoEditavel(f) ? `<span class="mp-edita-mini" onclick="fotoEditar(${i})" title="Editar esta foto" style="position:absolute;bottom:4px;right:4px;background:rgba(11,20,26,.75);color:#fff;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;cursor:pointer">✏️</span>` : ''}
           ${f.type.startsWith('video/') ? '<span style="position:absolute;bottom:6px;left:6px;font-size:14px"><i class=ic-video></i></span>' : ''}</div>`;
       }).join('') + `</div>`;
   }
@@ -14039,6 +14060,304 @@ function handleFileSelect(file) {
   chip.classList.add('visible');
   msgInput.style.display = 'none';
 }
+
+// ✏️ (v704) EDITAR A FOTO ANTES DE ENVIAR — ela (09/12, com os prints do editor do WhatsApp no PC e no celular): "Quando eu
+// fosse enviar foto tanto pelo celular quanto pelo PC eu queria ter a opção de poder editar a foto" — e, sobre quais
+// ferramentas: "Tudo que der". O botão "Editar" aparece na prévia (PC: na foto grande, ao lado do nome; celular: no alto
+// da prévia, e um lápis em cada miniatura quando são várias). Ferramentas: girar, recortar, caneta, texto, retângulo,
+// seta e borrar (esconder CPF, número, rosto), com cor e tamanho, desfazer/refazer (Ctrl+Z / Ctrl+Y).
+//   • Nada sai sem ela: "Concluir" só TROCA a foto da prévia pela editada (a legenda continua); enviar é o botão de sempre.
+//   • ✕ / Esc cancela a edição e a foto original fica como estava (com edição feita, pergunta antes de descartar).
+//   • A foto é editada no tamanho dela (até 2560 px no lado maior); PNG continua PNG, o resto sai JPEG.
+//   • Vídeo e GIF não têm o botão. Cada passo é guardado como instrução (não como cópia da foto): desfazer redesenha.
+(function initFotoEditor() {
+  const MAX = 2560;
+  const CORES = ['#ff3b30', '#ffcc00', '#34c759', '#0a84ff', '#ffffff', '#111111'];
+  const FATOR = { p: 0.5, m: 1, g: 2 };
+  let E = null;
+  const $ = id => document.getElementById(id);
+  const svg = d => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + d + '</svg>';
+  const ICO = {
+    desfaz: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/>',
+    refaz: '<path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 000 12h3"/>',
+    girar: '<path d="M21 12a9 9 0 11-3-6.7"/><path d="M21 3v6h-6"/>',
+    corte: '<path d="M6 2v16h16"/><path d="M2 6h16v16"/>',
+    caneta: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/>',
+    ret: '<rect x="4" y="5" width="16" height="14" rx="1"/>',
+    seta: '<path d="M5 19L19 5"/><path d="M9 5h10v10"/>',
+    borra: '<g fill="currentColor" stroke="none"><rect x="4" y="4" width="4" height="4"/><rect x="12" y="4" width="4" height="4"/><rect x="8" y="8" width="4" height="4"/><rect x="16" y="8" width="4" height="4"/><rect x="4" y="12" width="4" height="4"/><rect x="12" y="12" width="4" height="4"/><rect x="8" y="16" width="4" height="4"/><rect x="16" y="16" width="4" height="4"/></g>'
+  };
+  const FERR = [['corte', 'Recortar', svg(ICO.corte)], ['caneta', 'Desenhar', svg(ICO.caneta)], ['texto', 'Escrever', 'Aa'], ['ret', 'Retângulo', svg(ICO.ret)], ['seta', 'Seta', svg(ICO.seta)], ['borra', 'Borrar / esconder', svg(ICO.borra)]];
+  function monta() {
+    if ($('fe-ov')) return;
+    const st = document.createElement('style');
+    st.textContent = `
+#fe-ov{display:none;position:fixed;inset:0;z-index:960;background:#0b141a;color:#e9edef;flex-direction:column;user-select:none;-webkit-user-select:none;font-family:inherit}
+#fe-ov.on{display:flex}
+#fe-ov .fe-top,#fe-ov .fe-ferr,#fe-ov .fe-opc{display:flex;align-items:center;gap:6px;padding:8px 10px;flex-shrink:0}
+#fe-ov .fe-top{padding-top:calc(8px + env(safe-area-inset-top))}
+#fe-ov .fe-ferr{justify-content:center;padding-top:0;flex-wrap:wrap}
+#fe-ov .fe-opc{justify-content:center;min-height:54px;flex-wrap:wrap;gap:8px;padding-bottom:calc(10px + env(safe-area-inset-bottom));font-size:13px;color:#aebac1;text-align:center}
+#fe-ov .fe-b{width:40px;height:40px;border-radius:50%;border:none;background:rgba(255,255,255,.08);color:#e9edef;font-size:16px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;padding:0;font-family:inherit}
+#fe-ov .fe-b:hover{background:rgba(255,255,255,.16)}
+#fe-ov .fe-b.sel{background:#00a884;color:#fff}
+#fe-ov .fe-b:disabled{opacity:.35;cursor:default}
+#fe-ov .fe-b svg{width:20px;height:20px;pointer-events:none}
+#fe-ov .fe-ok{height:40px;padding:0 18px;border-radius:20px;border:none;background:#00a884;color:#fff;font-weight:700;font-size:14px;cursor:pointer;font-family:inherit}
+#fe-ov .fe-palco{flex:1;min-height:0;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;padding:6px}
+#fe-ov .fe-moldura{position:relative;box-shadow:0 2px 14px rgba(0,0,0,.5);flex-shrink:0}
+#fe-ov .fe-moldura canvas{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
+#fe-sobre{touch-action:none;cursor:crosshair}
+#fe-ov .fe-escreve{display:none;position:absolute;top:10px;left:50%;transform:translateX(-50%);width:min(92%,420px);gap:6px;z-index:3}
+#fe-ov .fe-escreve.on{display:flex}
+#fe-ov .fe-escreve input{flex:1;min-width:0;height:42px;border-radius:21px;border:none;padding:0 16px;font-size:16px;outline:none;font-family:inherit;background:#fff;color:#111;user-select:text;-webkit-user-select:text}
+#fe-ov .fe-escreve button{height:42px;padding:0 16px;border-radius:21px;border:none;background:#00a884;color:#fff;font-weight:700;cursor:pointer;font-family:inherit}
+#fe-ov .fe-cor{width:28px;height:28px;border-radius:50%;border:2px solid rgba(255,255,255,.35);cursor:pointer;padding:0;flex-shrink:0}
+#fe-ov .fe-cor.sel{border-color:#fff;box-shadow:0 0 0 2px #00a884}
+#fe-ov .fe-tam{min-width:34px;height:30px;border-radius:15px;border:1px solid rgba(255,255,255,.3);background:none;color:#e9edef;cursor:pointer;font-size:12px;font-weight:700;font-family:inherit}
+#fe-ov .fe-tam.sel{background:#e9edef;color:#111}
+#fe-ov .fe-acao{height:34px;padding:0 14px;border-radius:17px;border:1px solid rgba(255,255,255,.35);background:none;color:#e9edef;cursor:pointer;font-size:13px;font-weight:600;font-family:inherit}
+#fe-ov .fe-acao.forte{background:#00a884;border-color:#00a884;color:#fff}
+#anexo-grande .ag-edit{position:absolute;top:12px;right:14px;height:36px;padding:0 14px;border-radius:18px;border:none;background:rgba(11,20,26,.06);color:#54656f;font-size:13px;font-weight:600;cursor:pointer;z-index:2;font-family:inherit}
+#anexo-grande .ag-edit:hover{background:rgba(11,20,26,.14)}
+#anexo-grande .ag-nome{left:120px;right:120px}
+body.dark #anexo-grande .ag-edit{background:rgba(255,255,255,.08);color:#e9edef}
+#mp-editar{cursor:pointer;font-size:13px;font-weight:700;padding:4px 10px;margin-left:auto;margin-right:4px;color:#00a884;white-space:nowrap}`;
+    document.head.appendChild(st);
+    const ov = document.createElement('div'); ov.id = 'fe-ov';
+    ov.innerHTML = `<div class="fe-top">
+        <button class="fe-b" data-fe="fechar" title="Cancelar a edição (Esc)">✕</button>
+        <button class="fe-b" data-fe="desfaz" id="fe-desfaz" title="Desfazer (Ctrl+Z)">${svg(ICO.desfaz)}</button>
+        <button class="fe-b" data-fe="refaz" id="fe-refaz" title="Refazer (Ctrl+Y)">${svg(ICO.refaz)}</button>
+        <span style="flex:1"></span>
+        <button class="fe-ok" data-fe="ok" id="fe-ok" title="Usar a foto editada (ela ainda não é enviada)">Concluir</button>
+      </div>
+      <div class="fe-ferr">
+        <button class="fe-b" data-fe="girar" id="fe-girar" title="Girar">${svg(ICO.girar)}</button>
+        ${FERR.map(f => `<button class="fe-b" data-ferr="${f[0]}" id="fe-f-${f[0]}" title="${f[1]}">${f[2]}</button>`).join('')}
+      </div>
+      <div class="fe-palco" id="fe-palco">
+        <div class="fe-moldura" id="fe-moldura"><canvas id="fe-cv"></canvas><canvas id="fe-sobre"></canvas></div>
+        <div class="fe-escreve" id="fe-escreve"><input id="fe-txt" maxlength="80" placeholder="Escreva o texto…" autocomplete="off"><button data-fe="txtok" id="fe-txtok">OK</button></div>
+      </div>
+      <div class="fe-opc" id="fe-opc"></div>`;
+    document.body.appendChild(ov);
+    ov.addEventListener('click', clique);
+    const s = $('fe-sobre');
+    s.addEventListener('pointerdown', baixa); s.addEventListener('pointermove', move);
+    s.addEventListener('pointerup', solta); s.addEventListener('pointercancel', solta);
+    window.addEventListener('resize', () => { if (E) { ajusta(); pintaSobre(); } });
+  }
+  // ── medidas ──
+  const cvs = () => $('fe-cv');
+  const lado = () => Math.max(cvs().width, cvs().height);
+  const esc = () => { const r = $('fe-sobre').getBoundingClientRect(); return r.width ? cvs().width / r.width : 1; }; // px da foto por px da tela
+  const ponto = e => { const r = $('fe-sobre').getBoundingClientRect(); return [Math.round((e.clientX - r.left) * cvs().width / (r.width || 1)), Math.round((e.clientY - r.top) * cvs().height / (r.height || 1))]; };
+  const largTraco = () => Math.max(2, Math.round(lado() * 0.006 * FATOR[E.tam]));
+  const tamTexto = () => Math.max(14, Math.round(lado() * 0.05 * FATOR[E.tam]));
+  const largBorra = () => Math.max(16, Math.round(lado() * 0.06 * FATOR[E.tam]));
+  const fonte = t => '700 ' + t + 'px -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
+  const clara = c => { const h = String(c).replace('#', ''); const n = parseInt(h.length === 3 ? h.replace(/./g, x => x + x) : h, 16); return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 > 150; };
+  // ── desenho de cada passo ──
+  function dCaneta(x, o) { x.save(); x.strokeStyle = o.cor; x.fillStyle = o.cor; x.lineWidth = o.w; x.lineCap = 'round'; x.lineJoin = 'round'; const p = o.pts;
+    if (p.length === 1) { x.beginPath(); x.arc(p[0][0], p[0][1], o.w / 2, 0, 7); x.fill(); }
+    else { x.beginPath(); x.moveTo(p[0][0], p[0][1]); for (let i = 1; i < p.length; i++) x.lineTo(p[i][0], p[i][1]); x.stroke(); } x.restore(); }
+  function dRet(x, o) { x.save(); x.strokeStyle = o.cor; x.lineWidth = o.w; x.lineJoin = 'round'; x.strokeRect(Math.min(o.a[0], o.b[0]), Math.min(o.a[1], o.b[1]), Math.abs(o.b[0] - o.a[0]), Math.abs(o.b[1] - o.a[1])); x.restore(); }
+  function dSeta(x, o) { const ang = Math.atan2(o.b[1] - o.a[1], o.b[0] - o.a[0]), c = Math.max(o.w * 4.5, 14); x.save(); x.strokeStyle = o.cor; x.lineWidth = o.w; x.lineCap = 'round'; x.lineJoin = 'round';
+    x.beginPath(); x.moveTo(o.a[0], o.a[1]); x.lineTo(o.b[0], o.b[1]); x.stroke();
+    x.beginPath(); x.moveTo(o.b[0] + c * Math.cos(ang + 2.6), o.b[1] + c * Math.sin(ang + 2.6)); x.lineTo(o.b[0], o.b[1]); x.lineTo(o.b[0] + c * Math.cos(ang - 2.6), o.b[1] + c * Math.sin(ang - 2.6)); x.stroke(); x.restore(); }
+  function dTexto(x, o) { x.save(); x.font = fonte(o.tam); x.textBaseline = 'top'; x.lineJoin = 'round'; x.lineWidth = Math.max(2, o.tam / 7);
+    x.strokeStyle = clara(o.cor) ? 'rgba(0,0,0,.75)' : 'rgba(255,255,255,.85)'; x.strokeText(o.txt, o.x, o.y); x.fillStyle = o.cor; x.fillText(o.txt, o.x, o.y); x.restore(); }
+  function caixaTexto(o) { const x = cvs().getContext('2d'); x.save(); x.font = fonte(o.tam); const w = x.measureText(o.txt).width; x.restore(); return { w, h: o.tam * 1.2 }; }
+  // borrão: mosaico alinhado numa grade (passar de novo por cima não "anda" os quadrados)
+  function pixela(c, px, py, w) { const bloco = Math.max(6, Math.round(w / 4));
+    const x0 = Math.max(0, Math.floor((px - w / 2) / bloco) * bloco), y0 = Math.max(0, Math.floor((py - w / 2) / bloco) * bloco);
+    const x1 = Math.min(c.width, Math.ceil((px + w / 2) / bloco) * bloco), y1 = Math.min(c.height, Math.ceil((py + w / 2) / bloco) * bloco);
+    const sw = x1 - x0, sh = y1 - y0; if (sw <= 0 || sh <= 0) return;
+    // cada quadrado vira a MÉDIA das cores dele (feito à mão: igual em todo navegador, e não sobra letra legível)
+    const x = c.getContext('2d'), img = x.getImageData(x0, y0, sw, sh), d = img.data;
+    for (let by = 0; by < sh; by += bloco) for (let bx = 0; bx < sw; bx += bloco) {
+      const ex = Math.min(sw, bx + bloco), ey = Math.min(sh, by + bloco); let r = 0, g = 0, b = 0, n = 0;
+      for (let yy = by; yy < ey; yy++) for (let xx = bx; xx < ex; xx++) { const i = (yy * sw + xx) * 4; r += d[i]; g += d[i + 1]; b += d[i + 2]; n++; }
+      r = Math.round(r / n); g = Math.round(g / n); b = Math.round(b / n);
+      for (let yy = by; yy < ey; yy++) for (let xx = bx; xx < ex; xx++) { const i = (yy * sw + xx) * 4; d[i] = r; d[i + 1] = g; d[i + 2] = b; d[i + 3] = 255; }
+    }
+    x.putImageData(img, x0, y0); }
+  function aplica(c, o) {
+    if (o.t === 'gira') { const n = document.createElement('canvas'); n.width = c.height; n.height = c.width; const g = n.getContext('2d'); g.translate(n.width, 0); g.rotate(Math.PI / 2); g.drawImage(c, 0, 0); return n; }
+    if (o.t === 'corte') { const n = document.createElement('canvas'); n.width = o.w; n.height = o.h; n.getContext('2d').drawImage(c, -o.x, -o.y); return n; }
+    const x = c.getContext('2d');
+    if (o.t === 'caneta') dCaneta(x, o); else if (o.t === 'ret') dRet(x, o); else if (o.t === 'seta') dSeta(x, o); else if (o.t === 'texto') dTexto(x, o);
+    else if (o.t === 'borra') o.pts.forEach(p => pixela(c, p[0], p[1], o.w));
+    return c;
+  }
+  function redesenha() {
+    let c = document.createElement('canvas'); c.width = E.orig.width; c.height = E.orig.height; c.getContext('2d').drawImage(E.orig, 0, 0);
+    for (const o of E.ops) c = aplica(c, o);
+    const cv = cvs(), s = $('fe-sobre'); cv.width = c.width; cv.height = c.height; cv.getContext('2d').drawImage(c, 0, 0); s.width = c.width; s.height = c.height;
+    if (E.ferr === 'corte') corteInicial();
+    ajusta(); pintaSobre(); botoes();
+  }
+  function ajusta() { const p = $('fe-palco'), m = $('fe-moldura'), cv = cvs(); const pw = Math.max(40, p.clientWidth - 12), ph = Math.max(40, p.clientHeight - 12);
+    const k = Math.min(pw / cv.width, ph / cv.height); m.style.width = Math.max(1, Math.floor(cv.width * k)) + 'px'; m.style.height = Math.max(1, Math.floor(cv.height * k)) + 'px'; }
+  function empurra(o) { E.ops.push(o); E.refeitos = []; if (o.t === 'gira' || o.t === 'corte') redesenha(); else { aplica(cvs(), o); botoes(); } }
+  // ── a camada de cima: prévia do traço, texto solto, moldura do corte ──
+  function pintaSobre() {
+    const s = $('fe-sobre'), x = s.getContext('2d'); x.clearRect(0, 0, s.width, s.height); if (!E) return;
+    const k = esc();
+    if (E.traco && E.traco.t !== 'borra') aplicaPrevia(x, E.traco);
+    if (E.texto) { dTexto(x, E.texto); const b = caixaTexto(E.texto), f = 6 * k; x.save(); x.setLineDash([6 * k, 5 * k]); x.lineWidth = 1.5 * k; x.strokeStyle = 'rgba(255,255,255,.9)'; x.strokeRect(E.texto.x - f, E.texto.y - f, b.w + 2 * f, b.h + 2 * f); x.restore(); }
+    if (E.ferr === 'corte' && E.corte) { const c = E.corte; x.save(); x.fillStyle = 'rgba(0,0,0,.55)';
+      x.fillRect(0, 0, s.width, c.y); x.fillRect(0, c.y + c.h, s.width, s.height - c.y - c.h); x.fillRect(0, c.y, c.x, c.h); x.fillRect(c.x + c.w, c.y, s.width - c.x - c.w, c.h);
+      x.strokeStyle = '#fff'; x.lineWidth = 2 * k; x.strokeRect(c.x, c.y, c.w, c.h);
+      const a = 9 * k; x.fillStyle = '#fff'; [[c.x, c.y], [c.x + c.w, c.y], [c.x, c.y + c.h], [c.x + c.w, c.y + c.h]].forEach(p => x.fillRect(p[0] - a, p[1] - a, 2 * a, 2 * a)); x.restore(); }
+  }
+  function aplicaPrevia(x, o) { if (o.t === 'caneta') dCaneta(x, o); else if (o.t === 'ret') dRet(x, o); else if (o.t === 'seta') dSeta(x, o); }
+  // ── texto ──
+  function abreEscreve() { const b = $('fe-escreve'), i = $('fe-txt'); i.value = ''; b.classList.add('on'); try { i.focus(); } catch (_) {} opcoes(); }
+  function fechaEscreve() { const b = $('fe-escreve'); if (b) b.classList.remove('on'); try { $('fe-txt').blur(); } catch (_) {} }
+  const escrevendo = () => !!($('fe-escreve') && $('fe-escreve').classList.contains('on'));
+  function textoOk() { const v = String($('fe-txt').value || '').trim(); fechaEscreve(); if (!v || !E.pontoTexto) { opcoes(); return; }
+    const o = { txt: v, cor: E.cor, tam: tamTexto(), x: 0, y: 0 }; const b = caixaTexto(o), cv = cvs();
+    o.x = Math.round(Math.max(4, Math.min(cv.width - b.w - 4, E.pontoTexto[0] - b.w / 2))); o.y = Math.round(Math.max(4, Math.min(cv.height - b.h - 4, E.pontoTexto[1] - b.h / 2)));
+    E.texto = o; E.pontoTexto = null; opcoes(); pintaSobre(); botoes(); }
+  function firmaTexto() { if (escrevendo()) { if (String($('fe-txt').value || '').trim()) textoOk(); else fechaEscreve(); }
+    if (E && E.texto) { const o = Object.assign({ t: 'texto' }, E.texto); E.texto = null; empurra(o); pintaSobre(); } }
+  // ── corte ──
+  function corteInicial() { const cv = cvs(), mx = Math.round(cv.width * 0.08), my = Math.round(cv.height * 0.08); E.corte = { x: mx, y: my, w: cv.width - 2 * mx, h: cv.height - 2 * my }; E.corteMexeu = false; }
+  function corteOnde(p) { const c = E.corte, tol = 26 * esc(); const cantos = { nw: [c.x, c.y], ne: [c.x + c.w, c.y], sw: [c.x, c.y + c.h], se: [c.x + c.w, c.y + c.h] };
+    for (const n in cantos) if (Math.abs(p[0] - cantos[n][0]) <= tol && Math.abs(p[1] - cantos[n][1]) <= tol) return n;
+    return (p[0] > c.x && p[0] < c.x + c.w && p[1] > c.y && p[1] < c.y + c.h) ? 'move' : 'novo'; }
+  function corteEntre(a, b) { const cv = cvs(); const lim = (v, m) => Math.max(0, Math.min(m, v)); const x1 = lim(a[0], cv.width), y1 = lim(a[1], cv.height), x2 = lim(b[0], cv.width), y2 = lim(b[1], cv.height);
+    return { x: Math.round(Math.min(x1, x2)), y: Math.round(Math.min(y1, y2)), w: Math.round(Math.abs(x2 - x1)), h: Math.round(Math.abs(y2 - y1)) }; }
+  function corteAplica() { const c = E.corte, cv = cvs(); if (!c || c.w < 20 || c.h < 20) return; E.ferr = null;
+    if (c.w >= cv.width && c.h >= cv.height) { E.corte = null; opcoes(); botoes(); pintaSobre(); return; }
+    E.corte = null; empurra({ t: 'corte', x: c.x, y: c.y, w: c.w, h: c.h }); opcoes(); }
+  // ── dedo / mouse ──
+  function baixa(e) {
+    if (!E || E.ocupado || (e.button != null && e.button > 0)) return;
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) {}
+    const p = ponto(e), f = E.ferr; E.apertou = true; if (E.confirmaSair) { E.confirmaSair = false; opcoes(); }
+    if (f === 'caneta') { E.traco = { t: 'caneta', pts: [p], cor: E.cor, w: largTraco() }; pintaSobre(); }
+    else if (f === 'ret' || f === 'seta') { E.traco = { t: f, a: p, b: p, cor: E.cor, w: largTraco() }; }
+    else if (f === 'borra') { E.traco = { t: 'borra', pts: [], w: largBorra(), ult: null }; borraAte(p); }
+    else if (f === 'texto') { const o = E.texto; const b = o && caixaTexto(o), fg = 10 * esc();
+      if (o && p[0] >= o.x - fg && p[0] <= o.x + b.w + fg && p[1] >= o.y - fg && p[1] <= o.y + b.h + fg) E.arr = { dx: p[0] - o.x, dy: p[1] - o.y };
+      else { firmaTexto(); E.pontoTexto = p; E.abrirTexto = true; } }
+    else if (f === 'corte' && E.corte) { const onde = corteOnde(p), c = E.corte; E.arr = { onde, p0: p, c0: Object.assign({}, c) };
+      if (onde === 'novo') E.arr.fixo = p; else if (onde !== 'move') E.arr.fixo = [onde.indexOf('w') >= 0 ? c.x + c.w : c.x, onde.indexOf('n') >= 0 ? c.y + c.h : c.y]; }
+  }
+  function borraAte(p) { const t = E.traco, cv = cvs(); const poe = q => { t.pts.push(q); pixela(cv, q[0], q[1], t.w); };
+    if (!t.ult) { poe(p); t.ult = p; return; }
+    const dx = p[0] - t.ult[0], dy = p[1] - t.ult[1], d = Math.hypot(dx, dy), passo = Math.max(2, t.w / 4); if (d < passo) return;
+    const n = Math.ceil(d / passo); for (let i = 1; i <= n; i++) poe([Math.round(t.ult[0] + dx * i / n), Math.round(t.ult[1] + dy * i / n)]); t.ult = p; }
+  function move(e) {
+    if (!E || !E.apertou) return; const p = ponto(e), f = E.ferr, t = E.traco;
+    if (t && t.t === 'caneta') { t.pts.push(p); pintaSobre(); }
+    else if (t && (t.t === 'ret' || t.t === 'seta')) { t.b = p; pintaSobre(); }
+    else if (t && t.t === 'borra') borraAte(p);
+    else if (f === 'texto' && E.arr && E.texto) { E.texto.x = p[0] - E.arr.dx; E.texto.y = p[1] - E.arr.dy; pintaSobre(); }
+    else if (f === 'corte' && E.arr && E.corte) { const a = E.arr, cv = cvs(); E.corteMexeu = true;
+      if (a.onde === 'move') { E.corte.x = Math.round(Math.max(0, Math.min(cv.width - a.c0.w, a.c0.x + p[0] - a.p0[0]))); E.corte.y = Math.round(Math.max(0, Math.min(cv.height - a.c0.h, a.c0.y + p[1] - a.p0[1]))); }
+      else E.corte = corteEntre(a.fixo, p);
+      pintaSobre(); }
+  }
+  function solta(e) {
+    if (!E || !E.apertou) return; E.apertou = false; const t = E.traco, f = E.ferr; E.traco = null;
+    if (t && t.t === 'caneta') empurra(t);
+    else if (t && (t.t === 'ret' || t.t === 'seta')) { if (Math.hypot(t.b[0] - t.a[0], t.b[1] - t.a[1]) > 6 * esc()) empurra(t); }
+    else if (t && t.t === 'borra') { if (t.pts.length) { delete t.ult; E.ops.push(t); E.refeitos = []; botoes(); } }
+    else if (f === 'texto' && E.abrirTexto) { E.abrirTexto = false; abreEscreve(); }
+    else if (f === 'corte' && E.arr && E.corte && (E.corte.w < 20 || E.corte.h < 20)) { E.corte = E.arr.c0; }
+    E.arr = null; pintaSobre();
+  }
+  // ── botões ──
+  function botoes() { if (!E) return; FERR.forEach(f => { const b = $('fe-f-' + f[0]); if (b) b.classList.toggle('sel', E.ferr === f[0]); });
+    $('fe-desfaz').disabled = !(E.ops.length || E.texto); $('fe-refaz').disabled = !E.refeitos.length; }
+  function opcoes() {
+    const o = $('fe-opc'); if (!o || !E) return;
+    if (E.confirmaSair) { o.innerHTML = '<span>Descartar a edição desta foto?</span><button class="fe-acao" data-fe="descarta" id="fe-descarta">Descartar</button><button class="fe-acao forte" data-fe="continua">Continuar editando</button>'; return; }
+    const cores = CORES.map(c => `<button class="fe-cor${c === E.cor ? ' sel' : ''}" data-cor="${c}" style="background:${c}" title="Cor"></button>`).join('');
+    const tams = [['p', 'P'], ['m', 'M'], ['g', 'G']].map(t => `<button class="fe-tam${t[0] === E.tam ? ' sel' : ''}" data-tam="${t[0]}" title="Tamanho">${t[1]}</button>`).join('');
+    const f = E.ferr;
+    if (f === 'corte') o.innerHTML = '<span>Arraste os cantos para escolher o que fica</span><button class="fe-acao forte" data-fe="cortaok" id="fe-cortaok">Aplicar corte</button><button class="fe-acao" data-fe="cortanao">Cancelar</button>';
+    else if (f === 'borra') o.innerHTML = '<span>Passe por cima do que quer esconder</span>' + tams;
+    else if (f === 'texto') o.innerHTML = '<span>' + (E.texto ? 'Arraste o texto para o lugar' : 'Toque na foto onde vai o texto') + '</span>' + cores + tams;
+    else if (f) o.innerHTML = cores + tams;
+    else o.innerHTML = '<span>Escolha uma ferramenta acima</span>';
+  }
+  function desfaz() { if (escrevendo()) { fechaEscreve(); opcoes(); return; } if (E.texto) { E.texto = null; opcoes(); pintaSobre(); botoes(); return; }
+    if (!E.ops.length) return; E.refeitos.push(E.ops.pop()); redesenha(); }
+  function refaz() { if (!E.refeitos.length) return; firmaTexto(); const o = E.refeitos.pop(); E.ops.push(o); redesenha(); }
+  function pedeFechar() { if (escrevendo()) { fechaEscreve(); opcoes(); return; } if (!E.ops.length && !E.texto) { fecha(); return; } E.confirmaSair = true; opcoes(); }
+  function fecha() { const ov = $('fe-ov'); if (ov) ov.classList.remove('on'); fechaEscreve(); E = null; }
+  async function conclui() {
+    if (!E || E.ocupado) return;
+    firmaTexto();
+    if (E.ferr === 'corte' && E.corteMexeu) corteAplica();
+    if (!E.ops.length) { fecha(); return; }
+    E.ocupado = true;
+    try {
+      const cv = cvs(), ehPng = /png/i.test(E.file.type);
+      const blobDe = (tipo, q) => new Promise(r => cv.toBlob(r, tipo, q));
+      let blob = await blobDe(ehPng ? 'image/png' : 'image/jpeg', 0.92);
+      if (blob && blob.size > 15 * 1024 * 1024) blob = await blobDe('image/jpeg', 0.85);
+      if (!blob) throw new Error('sem imagem');
+      const ext = blob.type === 'image/png' ? '.png' : '.jpg';
+      const base = String(E.file.name || 'foto').replace(/\.[^.]+$/, '').replace(/-editada$/, '') || 'foto';
+      const novo = new File([blob], base + '-editada' + ext, { type: blob.type, lastModified: Date.now() });
+      const i = _previewList.indexOf(E.file);
+      fecha();
+      if (i >= 0) { _previewList[i] = novo; _renderMediaPreview(); }
+    } catch (err) { if (E) E.ocupado = false; try { showToast('Não consegui guardar a edição desta foto.', 'err', 6000); } catch (_) {} }
+  }
+  function clique(e) {
+    if (!E) return; const b = e.target.closest('[data-fe],[data-ferr],[data-cor],[data-tam]'); if (!b) return;
+    const a = b.dataset.fe;
+    if (b.dataset.ferr) { const f = b.dataset.ferr; firmaTexto(); E.confirmaSair = false; E.ferr = E.ferr === f ? null : f; E.corte = null; if (E.ferr === 'corte') corteInicial(); opcoes(); botoes(); pintaSobre(); return; }
+    if (b.dataset.cor) { E.cor = b.dataset.cor; if (E.texto) E.texto.cor = E.cor; opcoes(); pintaSobre(); return; }
+    if (b.dataset.tam) { E.tam = b.dataset.tam; if (E.texto) E.texto.tam = tamTexto(); opcoes(); pintaSobre(); return; }
+    if (a === 'fechar') pedeFechar();
+    else if (a === 'descarta') fecha();
+    else if (a === 'continua') { E.confirmaSair = false; opcoes(); }
+    else if (a === 'desfaz') desfaz();
+    else if (a === 'refaz') refaz();
+    else if (a === 'girar') { firmaTexto(); empurra({ t: 'gira' }); }
+    else if (a === 'txtok') textoOk();
+    else if (a === 'cortaok') corteAplica();
+    else if (a === 'cortanao') { E.ferr = null; E.corte = null; opcoes(); botoes(); pintaSobre(); }
+    else if (a === 'ok') conclui();
+  }
+  // teclado: com o editor aberto as teclas são dele (o Esc não cancela o envio, colar não vira outra foto)
+  document.addEventListener('keydown', e => {
+    if (!E) return; e.stopPropagation();
+    const noTexto = e.target && e.target.id === 'fe-txt';
+    if (e.key === 'Escape') { e.preventDefault(); pedeFechar(); }
+    else if (e.key === 'Enter' && noTexto) { e.preventDefault(); textoOk(); }
+    else if (!noTexto && (e.ctrlKey || e.metaKey) && !e.shiftKey && String(e.key).toLowerCase() === 'z') { e.preventDefault(); desfaz(); }
+    else if (!noTexto && (e.ctrlKey || e.metaKey) && (String(e.key).toLowerCase() === 'y' || (e.shiftKey && String(e.key).toLowerCase() === 'z'))) { e.preventDefault(); refaz(); }
+  }, true);
+  document.addEventListener('paste', e => { if (!E) return; e.stopPropagation(); if (!(e.target && e.target.id === 'fe-txt')) e.preventDefault(); }, true);
+  window._fotoEditavel = f => !!(f && /^image\//i.test(f.type || '') && !/gif/i.test(f.type || ''));
+  window.fotoEditar = async function (i) {
+    const f = _previewList[i == null ? 0 : i];
+    if (!window._fotoEditavel(f) || E) return;
+    monta();
+    try { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } catch (_) {}
+    const url = URL.createObjectURL(f);
+    try {
+      const img = await new Promise((ok, ruim) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ruim(new Error('foto ilegível')); im.src = url; });
+      const k = Math.min(1, MAX / Math.max(img.naturalWidth, img.naturalHeight, 1));
+      const orig = document.createElement('canvas'); orig.width = Math.max(1, Math.round(img.naturalWidth * k)); orig.height = Math.max(1, Math.round(img.naturalHeight * k));
+      orig.getContext('2d').drawImage(img, 0, 0, orig.width, orig.height);
+      E = { file: f, orig, ops: [], refeitos: [], ferr: null, cor: CORES[0], tam: 'm', texto: null, traco: null, corte: null };
+      $('fe-ov').classList.add('on'); redesenha(); opcoes();
+    } catch (err) { E = null; try { showToast('Não consegui abrir esta foto para editar.', 'err', 6000); } catch (_) {} }
+    finally { try { URL.revokeObjectURL(url); } catch (_) {} }
+  };
+  window._fotoEditorEstado = () => E ? { ferr: E.ferr, ops: E.ops.map(o => o.t), refeitos: E.refeitos.length, texto: !!E.texto, w: cvs().width, h: cvs().height } : null; // (para as bancadas)
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', monta); else monta();
+})();
 
 function closeMediaPreview() {
   _fechaAnexosTray();
