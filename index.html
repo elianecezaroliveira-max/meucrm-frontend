@@ -2754,7 +2754,7 @@ window.addEventListener('load', initAuth);
 <div id="faixa-parada" style="display:none;background:#c0392b;color:#fff;font-size:13px;font-weight:700;padding:7px 14px;text-align:center;position:relative;z-index:50">⛔ PARADA GERAL: bots e gotejamento parados <span id="faixa-parada-desde" style="font-weight:500"></span> — nada é enviado. <button onclick="paradaGeral(false)" style="margin-left:10px;background:#fff;color:#c0392b;border:0;border-radius:12px;padding:3px 12px;font-weight:700;cursor:pointer;font-family:inherit">▶ Retomar</button></div>
 <!-- TOPBAR -->
 <div id="topbar">
-  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v699</span></h1>
+  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v700</span></h1>
   <span id="server-status"><span id="server-dot"></span><span id="server-url-label">não conectado</span></span>
   <button id="btn-push" onclick="enablePushNotifications()" title="Receber notificações de novas mensagens"
     style="display:none;background:#fff;color:#00806a;border:1px solid #00a884;border-radius:14px;font-weight:600;padding:4px 10px;font-size:12px"><i class=ic-bell></i> Ativar avisos</button>
@@ -3659,7 +3659,7 @@ window.addEventListener('load', initAuth);
     <label style="display:flex;align-items:center;gap:6px;color:#131c20;font-size:13px;cursor:pointer">
       <input type="checkbox" id="bot-active-check" checked /> Ativo
     </label>
-    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v699</span>
+    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v700</span>
     <button class="btn-secondary" onclick="organizeBot()" title="Reorganizar os nós automaticamente" style="margin-left:auto">Organizar</button>
     <button class="btn-primary" onclick="saveBotFlow()">Salvar</button>
   </div>
@@ -3733,7 +3733,7 @@ window.addEventListener('unhandledrejection', function (ev) {
 
 // ── ATUALIZAÇÃO AUTOMÁTICA: o app confere a cada 30s se há versão nova
 // publicada (version.txt) e se ATUALIZA SOZINHO — sem recarregar na mão.
-const APP_VER = 699;
+const APP_VER = 700;
 async function _checkAppUpdate() {
   try {
     const r = await fetch('/version.txt?_t=' + Date.now(), { cache: 'no-store' });
@@ -4648,6 +4648,8 @@ function _ecoAplica(lista) {
     // Chegou mensagem NOVA do cliente depois da minha ação? Manda o servidor.
     let ultima = 0; try { ultima = parseUTC(c.last_message_at) || 0; } catch (_) {}
     if (c.last_message_direction === 'inbound' && ultima > e.ts) { delete _ecoLocal[c.phone]; return; }
+    // ⚠️ (v700) o que eu acabei de enviar FALHOU e o servidor deixou a conversa não lida: manda o servidor (na hora)
+    if (e.tique && c.last_message_direction === 'outbound' && c.last_message_status === 'failed' && (c.unread_count || 0) > 0) { delete _ecoLocal[c.phone]; return; }
     if (e.lida) { c.unread_count = 0; c.first_unread_at = null; }
     // Só COMPLETA o que falta: se o servidor já sabe o tique, o dele vale
     if (e.tique && c.last_message_direction === 'outbound' && !c.last_message_status) c.last_message_status = e.tique;
@@ -7999,10 +8001,12 @@ function _espiaHtml(msgs, c) {
   const lista = (Array.isArray(msgs) ? msgs : []).filter(m => m && m.type !== 'reaction').slice(-50);
   if (!lista.length) return '<div class="espia-vazio">Sem mensagens nesta conversa</div>';
   // onde começam as NÃO LIDAS (só para mostrar a divisória — nada é marcado)
-  let iNL = -1; const nl = (c && c.unread_count) || 0;
+  let iNL = -1, iNLFalha = -1; const nl = (c && c.unread_count) || 0;
   if (nl > 0) {
     const desde = c.first_unread_at ? (parseUTC(c.first_unread_at) || 0) : 0;
     if (desde) iNL = lista.findIndex(m => m.direction === 'inbound' && (parseUTC(m.timestamp) || 0) >= desde - 1000);
+    // ⚠️ (v700) não lida porque uma mensagem MINHA falhou: a faixa fica nela (e diz "não enviada")
+    if (iNL < 0 && desde) { iNLFalha = lista.findIndex(m => m.direction === 'outbound' && m.status === 'failed' && (parseUTC(m.timestamp) || 0) >= desde - 1000); if (iNLFalha >= 0) iNL = iNLFalha; }
     if (iNL < 0) { let n = 0; for (let i = lista.length - 1; i >= 0 && n < nl; i--) if (lista[i].direction === 'inbound') { n++; iNL = i; } }
   }
   let out = '', dia = '', prev = '';
@@ -8010,7 +8014,7 @@ function _espiaHtml(msgs, c) {
     try {
       const rot = formatDayLabel(m.timestamp);
       if (rot !== dia) { dia = rot; prev = ''; out += '<div class="day-divider"><span>' + escHtml(rot) + '</span></div>'; }
-      if (i === iNL) { prev = ''; out += '<div class="day-divider"><span style="color:#00a884;font-weight:700">' + nl + (nl > 1 ? ' MENSAGENS NÃO LIDAS' : ' MENSAGEM NÃO LIDA') + '</span></div>'; }
+      if (i === iNL) { prev = ''; out += iNLFalha === iNL ? '<div class="day-divider"><span style="color:#c0392b;font-weight:700">⚠ MENSAGEM NÃO ENVIADA</span></div>' : '<div class="day-divider"><span style="color:#00a884;font-weight:700">' + nl + (nl > 1 ? ' MENSAGENS NÃO LIDAS' : ' MENSAGEM NÃO LIDA') + '</span></div>'; }
       const nota = m.type === 'note';
       const dir = (m.direction === 'outbound' || nota) ? 'outbound' : 'inbound';
       const tipo = String(m.type || 'text'), mime = String(m.media_mime_type || '');
@@ -11927,7 +11931,7 @@ async function loadMessages(phone, scroll = true, opt = null) {
     // aí, ao subir a conversa, aparecia "1 mensagem não lida" com a última mensagem sendo minha.
     try {
       const _um = window._unreadMark, _ult = msgs[msgs.length - 1];
-      if (_um && _ult && _ult.direction === 'outbound' && _ult.type !== 'note') {
+      if (_um && _ult && _ult.direction === 'outbound' && _ult.type !== 'note' && _ult.status !== 'failed') { // (v700) a que FALHOU não é resposta: a faixa "não enviada" fica
         const _tu = parseUTC(_ult.timestamp) || 0;
         if (_tu >= (_um.ts || 0)) { _clearUnreadMark(); }
       }
@@ -12114,9 +12118,16 @@ async function loadMessages(phone, scroll = true, opt = null) {
         }
         // Divisória "N MENSAGENS NÃO LIDAS" (fixa na mesma mensagem até trocar de conversa)
         const um = window._unreadMark;
-        if (um && (um.msgId ? String(m.id) === String(um.msgId) : (m.direction === 'inbound' && parseUTC(m.timestamp) >= um.ts))) {
+        // ⚠️ (v700) conversa NÃO LIDA porque uma mensagem MINHA falhou (o servidor marca desde a v482 — ela, 08/12: "quando
+        // dá o erro você tem que marcar como não lida, porque senão vai passar batido"): a faixa fica na mensagem que
+        // não saiu e diz isso, em vez de "mensagem não lida".
+        const _umFalha = um && !um.msgId && m.direction === 'outbound' && m.status === 'failed' && parseUTC(m.timestamp) >= um.ts - 1000;
+        if (um && (um.msgId ? String(m.id) === String(um.msgId) : ((m.direction === 'inbound' && parseUTC(m.timestamp) >= um.ts) || _umFalha))) {
+          if (_umFalha) um.falha = true;
           um.msgId = m.id; _prevDir = null;
-          parts.push({ key: 'unread-div', html: `<div class="day-divider" data-key="unread-div"><span style="color:#00a884;font-weight:700">${um.count} ${um.count > 1 ? 'MENSAGENS NÃO LIDAS' : 'MENSAGEM NÃO LIDA'}</span></div>` });
+          parts.push({ key: 'unread-div', html: um.falha
+            ? `<div class="day-divider" data-key="unread-div"><span style="color:#c0392b;font-weight:700">⚠ MENSAGEM NÃO ENVIADA</span></div>`
+            : `<div class="day-divider" data-key="unread-div"><span style="color:#00a884;font-weight:700">${um.count} ${um.count > 1 ? 'MENSAGENS NÃO LIDAS' : 'MENSAGEM NÃO LIDA'}</span></div>` });
         }
 
         let ticks = '';
