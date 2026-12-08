@@ -1403,7 +1403,9 @@ body.dark .tt-grade { background:#111b21 }
   #topbar button { font-size: 12px; padding: 5px 9px; white-space: nowrap; flex-shrink: 0; }
 
   /* Layout: sidebar e chat empilhados, transição suave */
-  #layout { position: relative; overflow: hidden; }
+  /* (v701) overflow: clip — a área das duas telas NÃO ROLA de jeito nenhum. Com "hidden" ela ainda rolava de lado por
+     código (a conversa fechada mora fora da tela, à direita) e a tela ficava pela metade: lista cortada + conversa. */
+  #layout { position: relative; overflow: hidden; overflow: clip; }
   #sidebar { width: 100% !important; transition: transform 0.25s ease; }
   #chat-area {
     position: absolute; inset: 0; width: 100% !important;
@@ -2754,7 +2756,7 @@ window.addEventListener('load', initAuth);
 <div id="faixa-parada" style="display:none;background:#c0392b;color:#fff;font-size:13px;font-weight:700;padding:7px 14px;text-align:center;position:relative;z-index:50">⛔ PARADA GERAL: bots e gotejamento parados <span id="faixa-parada-desde" style="font-weight:500"></span> — nada é enviado. <button onclick="paradaGeral(false)" style="margin-left:10px;background:#fff;color:#c0392b;border:0;border-radius:12px;padding:3px 12px;font-weight:700;cursor:pointer;font-family:inherit">▶ Retomar</button></div>
 <!-- TOPBAR -->
 <div id="topbar">
-  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v700</span></h1>
+  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v701</span></h1>
   <span id="server-status"><span id="server-dot"></span><span id="server-url-label">não conectado</span></span>
   <button id="btn-push" onclick="enablePushNotifications()" title="Receber notificações de novas mensagens"
     style="display:none;background:#fff;color:#00806a;border:1px solid #00a884;border-radius:14px;font-weight:600;padding:4px 10px;font-size:12px"><i class=ic-bell></i> Ativar avisos</button>
@@ -3659,7 +3661,7 @@ window.addEventListener('load', initAuth);
     <label style="display:flex;align-items:center;gap:6px;color:#131c20;font-size:13px;cursor:pointer">
       <input type="checkbox" id="bot-active-check" checked /> Ativo
     </label>
-    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v700</span>
+    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v701</span>
     <button class="btn-secondary" onclick="organizeBot()" title="Reorganizar os nós automaticamente" style="margin-left:auto">Organizar</button>
     <button class="btn-primary" onclick="saveBotFlow()">Salvar</button>
   </div>
@@ -3733,7 +3735,7 @@ window.addEventListener('unhandledrejection', function (ev) {
 
 // ── ATUALIZAÇÃO AUTOMÁTICA: o app confere a cada 30s se há versão nova
 // publicada (version.txt) e se ATUALIZA SOZINHO — sem recarregar na mão.
-const APP_VER = 700;
+const APP_VER = 701;
 async function _checkAppUpdate() {
   try {
     const r = await fetch('/version.txt?_t=' + Date.now(), { cache: 'no-store' });
@@ -10776,6 +10778,38 @@ function goBackToSidebar() {
   };
   document.addEventListener('touchend', finish);
   document.addEventListener('touchcancel', finish);
+})();
+
+// ⚠️ (v701) TELA PELA METADE, DE NOVO — ela (09/12, print do celular: a lista cortada à esquerda, a conversa começando no
+// meio da tela, a barra "FILAZ" e o "+" no lugar): "tem que verificar uma forma disso nunca acontecer". Desta vez não
+// era o deslize de voltar: era a ÁREA das duas telas (#layout) ROLADA DE LADO. No celular a conversa fechada mora fora
+// da tela, à direita; qualquer "role até este pedaço" (scrollIntoView numa mensagem/data da conversa, foco) rolava a
+// área inteira — "overflow: hidden" esconde a barra de rolagem, mas não impede a rolagem. Agora:
+//   1) o CSS usa "overflow: clip": a área não rola de jeito nenhum (iPhone com iOS 16 ou mais novo);
+//   2) rede de segurança (iPhone antigo, ou o que mais aparecer): se a área — ou a página — aparecer rolada de lado,
+//      volta para o zero NA HORA (no próprio aviso de rolagem), ao voltar para o app, ao focar um campo, e numa
+//      conferida a cada 2 s. Só mexe na rolagem de LADO; a de cima/baixo (teclado do iPhone) fica como está.
+(function initTelaNoLugar() {
+  const cel = () => { try { return window.matchMedia('(max-width: 768px)').matches; } catch (_) { return false; } };
+  const arruma = () => {
+    try {
+      if (!cel()) return false;
+      let mexeu = false;
+      const l = document.getElementById('layout');
+      if (l) { if (!l._noLugar) { l._noLugar = true; l.addEventListener('scroll', arruma, { passive: true }); } if (l.scrollLeft) { l.scrollLeft = 0; mexeu = true; } }
+      [document.documentElement, document.body].forEach(el => { if (el && el.scrollLeft) { el.scrollLeft = 0; mexeu = true; } });
+      if (window.scrollX) { window.scrollTo(0, window.scrollY || 0); mexeu = true; }
+      return mexeu;
+    } catch (_) { return false; }
+  };
+  window._telaNoLugar = arruma;
+  document.addEventListener('visibilitychange', arruma);
+  window.addEventListener('pageshow', arruma);
+  window.addEventListener('resize', arruma);
+  window.addEventListener('scroll', arruma, { passive: true });
+  document.addEventListener('focusin', () => { setTimeout(arruma, 0); setTimeout(arruma, 350); });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', arruma); else arruma();
+  setInterval(arruma, 2000);
 })();
 
 // ── Pesquisar dentro da conversa ──
