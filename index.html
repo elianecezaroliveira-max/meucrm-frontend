@@ -4,36 +4,15 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"/>
 <script>
-// 📱↔ (v705) CELULAR DEITADO — ela (09/12): "Filaz no celular, de lado é ruim usar". Deitado, o iPhone passa de 768 px de
-// largura (844, 926, 932…) e a página caía na tela de COMPUTADOR espremida em 390 px de altura: barra lateral, lista,
-// painel do lead e a conversa cortada. O manifesto já pede "em pé", mas o iPhone não obedece. Em vez de mexer em cada
-// regra de tela, a página pede ao navegador 768 px de largura quando é um CELULAR (toque, lado menor da tela até 500 px)
-// DEITADO (e mais largo que 768): tudo o que decide "é celular" — CSS e código — passa a valer igual ao celular em pé.
-// Em pé, tablet e computador: nada muda. Roda aqui no topo para a tela já nascer certa.
-(function () {
-  var m = document.querySelector('meta[name="viewport"]'); if (!m) return;
-  var EM_PE = m.getAttribute('content'), DEITADO = 'width=768, user-scalable=no, viewport-fit=cover';
-  function ehCelular() { try { return window.matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) <= 500 && Math.max(screen.width, screen.height) > 768; } catch (_) { return false; } }
-  // deitado = o aparelho diz que está deitado E a página está mais larga que alta (o teclado aberto em pé encurta a
-  // página, mas o aparelho continua "em pé"; e um aparelho que informa errado não vira a tela em pé de cabeça para baixo)
-  function deitado() {
-    if (!(window.innerWidth > window.innerHeight)) return false;
-    try { if (screen.orientation && screen.orientation.type) return /landscape/.test(screen.orientation.type); } catch (_) {}
-    if (typeof window.orientation === 'number') return Math.abs(window.orientation) === 90;
-    try { return window.matchMedia('(orientation: landscape)').matches; } catch (_) { return false; }
-  }
-  function acerta() {
-    var quer = (ehCelular() && deitado()) ? DEITADO : EM_PE;
-    if (m.getAttribute('content') !== quer) m.setAttribute('content', quer);
-    try { document.documentElement.classList.toggle('cel-deitado', quer === DEITADO); } catch (_) {}
-  }
-  window._telaDeitada = acerta;
-  acerta();
-  window.addEventListener('orientationchange', function () { acerta(); setTimeout(acerta, 250); setTimeout(acerta, 700); });
-  try { if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', function () { acerta(); setTimeout(acerta, 250); }); } catch (_) {}
-  window.addEventListener('pageshow', acerta);
-  var t = 0; window.addEventListener('resize', function () { clearTimeout(t); t = setTimeout(acerta, 120); });
-})();
+// 📱↔ CELULAR DEITADO — ela (09/12): "Filaz no celular, de lado é ruim usar". Deitado, o iPhone passa de 768 px de largura
+// (844, 926, 932…) e a página caía na tela de COMPUTADOR espremida em 390 px de altura: barra lateral, lista, painel do
+// lead e a conversa cortada. (O manifesto já pede "em pé", mas o iPhone não obedece.)
+// (v705) a página pedia 768 px de largura ao navegador — funcionou, mas o navegador AMPLIA tudo para caber (10% a 21%):
+// "as letras, tudo, na verdade, ficou muito grande". (v706) Sem ampliar nada: a regra "é tela de celular" passou a valer
+// também para o celular deitado (toque, até 500 px de altura e até 1000 de largura). É UMA regra só, usada pelo CSS
+// (as mesmas palavras em cada @media) e pelo código (_telaCel()). Tablet e computador ficam fora dela.
+var _Q_TELA_CEL = '(max-width: 768px), (max-height: 500px) and (max-width: 1000px) and (pointer: coarse)';
+function _telaCel() { try { return window.matchMedia(_Q_TELA_CEL).matches; } catch (_) { return window.innerWidth <= 768; } }
 </script>
 <title>FILAZ</title>
 
@@ -238,8 +217,8 @@
   /* Etapa do pipeline embaixo do nome — SÓ no celular (no computador ela está nos detalhes do lead) */
   #chat-etapa { display: none; }
   /* "janela: 15h restantes": só no computador. No celular sai (os avisos de janela ENCERRADA continuam) */
-  @media (max-width: 768px) { #chat-presence.janela-conta { display: none !important; } }
-  @media (max-width: 768px) {
+  @media (max-width: 768px), (max-height: 500px) and (max-width: 1000px) and (pointer: coarse) { #chat-presence.janela-conta { display: none !important; } }
+  @media (max-width: 768px), (max-height: 500px) and (max-width: 1000px) and (pointer: coarse) {
     #chat-etapa:not(:empty) { display: inline-flex; align-items: center; gap: 4px; margin-top: 2px; max-width: 100%; padding: 1px 9px 1px 10px; border-radius: 12px; font-size: 12px; font-weight: 600; line-height: 18px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: #d9f0fb; color: #1a6d8f; }
     #chat-etapa.sem { background: #eef1f3; color: #8696a0; font-weight: 500; }
     #chat-etapa .ch { font-size: 10px; opacity: .8; }
@@ -262,9 +241,9 @@
   .lp-mini { background: #e7f7ef; border: none; color: #00a884; border-radius: 6px; padding: 3px 8px; font-size: 11px; cursor: pointer; font-weight: 600; }
   .lp-mini:hover { background: #d7f0e3; }
   /* SÓ vira celular em TELA DE TOQUE — no PC, janela estreita mantém tudo visível */
-  @media (max-width: 768px) and (pointer: coarse) { #lead-panel { display: none !important; } #btn-lead-panel { display: none !important; } }
+  @media (max-width: 768px) and (pointer: coarse), (max-height: 500px) and (max-width: 1000px) and (pointer: coarse) { #lead-panel { display: none !important; } #btn-lead-panel { display: none !important; } }
   /* Computador: o menu ℹ️ é redundante (o painel de detalhes do lead já tem tudo) — só aparece no celular */
-  @media (min-width: 769px), (pointer: fine) { #btn-info { display: none !important; } }
+  @media (min-width: 769px) and (min-height: 501px), (min-width: 1001px), (pointer: fine) { #btn-info { display: none !important; } }
   #messages-area { flex: 1; overflow-y: auto; overflow-anchor: none; padding: 16px; display: flex; flex-direction: column; gap: 0; transition: background 0.2s; background-color: #efeae2; background-image: radial-gradient(rgba(0,0,0,0.028) 1px, transparent 1px); background-size: 22px 22px; }
   .msg { margin-top: 4px; }
   /* Dia FLUTUANTE no topo enquanto rola (igual WhatsApp) */
@@ -530,11 +509,11 @@
   @media (hover: hover) and (pointer: fine) { body.dark .vdlg-op:hover { background: #2a3942; } }
   /* Celular: a caixa fica no ALTO da tela (não no centro) — com o teclado aberto o centro
      fica atrás do teclado e o campo "Nova etiqueta" sumia na hora de digitar */
-  @media (max-width: 768px) { #vdlg-box { max-width: 100%; } #vdlg-overlay.open { align-items: flex-start; padding-top: max(14px, env(safe-area-inset-top)); } #vdlg-box { max-height: calc(100% - 28px); } }
+  @media (max-width: 768px), (max-height: 500px) and (max-width: 1000px) and (pointer: coarse) { #vdlg-box { max-width: 100%; } #vdlg-overlay.open { align-items: flex-start; padding-top: max(14px, env(safe-area-inset-top)); } #vdlg-box { max-height: calc(100% - 28px); } }
   /* "Tarefas do lead" no celular: mesma regra da janela do FILAZ — nasce no alto da parte
      visível e rola por dentro; antes ficava centralizada na tela inteira e o teclado
      escondia metade (arrastar não adiantava: a página voltava ao lugar) */
-  @media (max-width: 768px) { #tasks-overlay { align-items: flex-start !important; padding: max(14px, env(safe-area-inset-top)) 10px 10px; box-sizing: border-box; } #tasks-box { width: 100% !important; max-width: 100% !important; max-height: calc(100% - 4px) !important; } }
+  @media (max-width: 768px), (max-height: 500px) and (max-width: 1000px) and (pointer: coarse) { #tasks-overlay { align-items: flex-start !important; padding: max(14px, env(safe-area-inset-top)) 10px 10px; box-sizing: border-box; } #tasks-box { width: 100% !important; max-width: 100% !important; max-height: calc(100% - 4px) !important; } }
   .btn-cancel { background: #e9edef; border: none; color: #131c20; padding: 9px 18px; border-radius: 8px; cursor: pointer; font-size: 14px; }
   .btn-cancel:hover { background: #d1d7db; }
   .btn-save { background: #00a884; border: none; color: white; padding: 9px 18px; border-radius: 8px; cursor: pointer; font-size: 14px; font-weight: 600; }
@@ -727,7 +706,7 @@
   .plist-c-phone { font-size: 13px; color: #54656f; }
   .plist-stage { font-size: 11px; font-weight: 700; color: #00a884; background: #e7f7ef; border-radius: 10px; padding: 3px 9px; white-space: nowrap; }
   .plist-c-tags { display: flex; gap: 4px; flex-wrap: wrap; min-width: 0; }
-  @media (max-width: 768px) and (pointer: coarse) {
+  @media (max-width: 768px) and (pointer: coarse), (max-height: 500px) and (max-width: 1000px) and (pointer: coarse) {
     .plist-head, .plist-row { grid-template-columns: 30px 1.3fr 100px; }
     .plist-h-phone, .plist-c-phone, .plist-h-tags, .plist-c-tags { display: none; }
   }
@@ -1048,7 +1027,7 @@
      fazem ele desaparecer no instante em que a conversa sai da tela — inclusive
      no meio do deslize de voltar — para nunca aparecer por cima da lista. */
   body.voltando #new-msg-pill { display: none !important; }
-  @media (max-width: 768px) {
+  @media (max-width: 768px), (max-height: 500px) and (max-width: 1000px) and (pointer: coarse) {
     body:not(.mobile-chat-open) #new-msg-pill { display: none !important; }
   }
   /* Grade de fotos em sequência — mesmas formas do WhatsApp.
@@ -1235,12 +1214,12 @@ body.dark{
 .rel-fun-bar div{height:100%;background:var(--rel-sai);border-radius:4px}
 .rel-fun-n{flex:0 0 76px;text-align:right;font-size:12.5px;color:var(--rel-tinta);font-variant-numeric:tabular-nums}
 .rel-vazio{font-size:12.5px;color:var(--rel-tinta3);padding:14px 2px;text-align:center}
-@media(max-width:820px){#rel-page{left:0;bottom:56px}.rel-fun-nome{flex:0 0 30%}}
+@media(max-width:820px),(max-height:500px) and (max-width:1000px) and (pointer:coarse){#rel-page{left:0;bottom:56px}.rel-fun-nome{flex:0 0 30%}}
 
 /* Computador: o trilho de ferramentas fica SEMPRE visível, mesmo com uma tela
    cheia aberta — o trilho sobe acima e as telas cheias começam depois dele
    (vale para QUALQUER largura de janela no PC — mouse/trackpad) */
-@media (min-width: 769px), (pointer: fine) {
+@media (min-width: 769px) and (min-height: 501px), (min-width: 1001px), (pointer: fine) {
   #bots-page, #bot-editor-page, #tasks-page, #faq-page { left: 68px; }
   /* TODAS as ferramentas abrem em TELA GRANDE (como o Pipeline), nada de janelinha */
   #modal-overlay, #templates-overlay, #qr-modal, #tagmgr-overlay, #cfg-overlay, #auto-overlay {
@@ -1291,7 +1270,7 @@ body.dark{
 .tk-board { display:grid; grid-template-columns:repeat(3, minmax(260px, 1fr)); gap:14px; align-items:start; }
 .tk-board.tipos { display:flex; overflow-x:auto; padding-bottom:8px; } .tk-board.tipos .tk-col { flex:0 0 280px; }
 .tk-modo { display:none; gap:4px; margin-left:2px; } #tasks-page.kanban-on .tk-modo { display:inline-flex; }
-@media (max-width: 768px) { .tk-board { display:flex; overflow-x:auto; scroll-snap-type:x mandatory; } .tk-col { min-width:86vw; scroll-snap-align:start; } }
+@media (max-width: 768px), (max-height: 500px) and (max-width: 1000px) and (pointer: coarse) { .tk-board { display:flex; overflow-x:auto; scroll-snap-type:x mandatory; } .tk-col { min-width:86vw; scroll-snap-align:start; } }
 .tk-col { background:#f0f2f5; border-radius:12px; padding:10px; min-height:140px; border:2px solid transparent; }
 .tk-col.drag-over { border-color:#00a884; background:#e7f7ef; }
 .tk-col-head { display:flex; align-items:center; gap:8px; margin:2px 4px 10px; font-size:12.5px; font-weight:800; letter-spacing:.5px; }
@@ -1422,7 +1401,7 @@ body.dark .tt-grade { background:#111b21 }
 }
 #btn-back-mobile svg { width: 22px; height: 22px; }
 
-@media (max-width: 768px) and (pointer: coarse) {
+@media (max-width: 768px) and (pointer: coarse), (max-height: 500px) and (max-width: 1000px) and (pointer: coarse) {
   /* Topbar compacto */
   #topbar {
     padding: 8px 10px; gap: 6px;
@@ -1494,7 +1473,7 @@ body.dark .tt-grade { background:#111b21 }
   /* 📵 Celular: a página NÃO dá zoom de pinça nem de toque duplo (a tela ficava "cortada", com a lista e
      a conversa aparecendo pela metade, depois de um beliscão sem querer). O visualizador de foto/PDF
      tem o zoom dele próprio. E o número da versão some do cabeçalho (ela: "retira aquele número"). */
-  @media (max-width: 768px) {
+  @media (max-width: 768px), (max-height: 500px) and (max-width: 1000px) and (pointer: coarse) {
     html, body { touch-action: pan-x pan-y; }
     #app-ver-badge { display: none !important; }
   }
@@ -1671,13 +1650,15 @@ body.dark .tt-grade { background:#111b21 }
   #tasks-page-topbar label { font-size: 12px !important; }
 }
 
-/* 📱↔ (v705) CELULAR DEITADO (a classe "cel-deitado" vem do script do topo da página): a barra do alto não é espremida
+/* 📱↔ (v705/v706) CELULAR DEITADO: a barra do alto não é espremida
    pela falta de altura, a área das conversas ocupa o que sobra, e nada fica debaixo do entalhe/câmera — que, deitado,
    fica de LADO. */
-html.cel-deitado #topbar { flex-shrink: 0; padding-top: 5px; padding-bottom: 5px; }
-html.cel-deitado #layout { flex: 1 1 0; min-height: 0; height: auto; }
-html.cel-deitado body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); box-sizing: border-box; }
-html.cel-deitado #mobile-nav { right: calc(16px + env(safe-area-inset-right)); bottom: calc(10px + env(safe-area-inset-bottom)); }
+@media (max-height: 500px) and (min-width: 600px) and (max-width: 1000px) and (pointer: coarse) {
+  html #topbar { flex-shrink: 0; padding-top: 5px; padding-bottom: 5px; }
+  html #layout { flex: 1 1 0; min-height: 0; height: auto; }
+  html body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); box-sizing: border-box; }
+  html #mobile-nav { right: calc(16px + env(safe-area-inset-right)); bottom: calc(10px + env(safe-area-inset-bottom)); }
+}
 
 /* Viewport height fix para iOS Safari (teclado virtual) */
 @supports (-webkit-touch-callout: none) {
@@ -1826,7 +1807,7 @@ i[class^="ic-"],i[class*=" ic-"]{display:inline-block;width:1.08em;height:1.08em
   .v-toast.out { animation: vToastOut .18s ease-in forwards; }
   @keyframes vToastIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
   @keyframes vToastOut { to { opacity: 0; transform: translateY(8px); } }
-  @media (max-width: 768px) { #v-toasts { bottom: 78px; } }
+  @media (max-width: 768px), (max-height: 500px) and (max-width: 1000px) and (pointer: coarse) { #v-toasts { bottom: 78px; } }
 
   /* 📱 (v677) FAIXA ESCURA NO TOPO DO IPHONE — ela (25/11, print): "Olha esse risco no topo, no celular" (a faixa do relógio
      ficou cinza #666 = branco com 60% de preto por cima). O iPhone (iOS 26) pinta a faixa do relógio com a COR DE FUNDO
@@ -2796,7 +2777,7 @@ window.addEventListener('load', initAuth);
 <div id="faixa-parada" style="display:none;background:#c0392b;color:#fff;font-size:13px;font-weight:700;padding:7px 14px;text-align:center;position:relative;z-index:50">⛔ PARADA GERAL: bots e gotejamento parados <span id="faixa-parada-desde" style="font-weight:500"></span> — nada é enviado. <button onclick="paradaGeral(false)" style="margin-left:10px;background:#fff;color:#c0392b;border:0;border-radius:12px;padding:3px 12px;font-weight:700;cursor:pointer;font-family:inherit">▶ Retomar</button></div>
 <!-- TOPBAR -->
 <div id="topbar">
-  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v705</span></h1>
+  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v706</span></h1>
   <span id="server-status"><span id="server-dot"></span><span id="server-url-label">não conectado</span></span>
   <button id="btn-push" onclick="enablePushNotifications()" title="Receber notificações de novas mensagens"
     style="display:none;background:#fff;color:#00806a;border:1px solid #00a884;border-radius:14px;font-weight:600;padding:4px 10px;font-size:12px"><i class=ic-bell></i> Ativar avisos</button>
@@ -3702,7 +3683,7 @@ window.addEventListener('load', initAuth);
     <label style="display:flex;align-items:center;gap:6px;color:#131c20;font-size:13px;cursor:pointer">
       <input type="checkbox" id="bot-active-check" checked /> Ativo
     </label>
-    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v705</span>
+    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v706</span>
     <button class="btn-secondary" onclick="organizeBot()" title="Reorganizar os nós automaticamente" style="margin-left:auto">Organizar</button>
     <button class="btn-primary" onclick="saveBotFlow()">Salvar</button>
   </div>
@@ -3776,7 +3757,7 @@ window.addEventListener('unhandledrejection', function (ev) {
 
 // ── ATUALIZAÇÃO AUTOMÁTICA: o app confere a cada 30s se há versão nova
 // publicada (version.txt) e se ATUALIZA SOZINHO — sem recarregar na mão.
-const APP_VER = 705;
+const APP_VER = 706;
 async function _checkAppUpdate() {
   try {
     const r = await fetch('/version.txt?_t=' + Date.now(), { cache: 'no-store' });
@@ -3793,7 +3774,7 @@ async function _checkAppUpdate() {
 let _atualizacaoPendente = false, _ultimaInteracao = Date.now();
 ['pointerdown', 'keydown', 'touchstart', 'wheel'].forEach(ev =>
   document.addEventListener(ev, () => { _ultimaInteracao = Date.now(); }, { passive: true, capture: true }));
-const _ehCelular = () => { try { return window.matchMedia('(hover: none)').matches || window.innerWidth <= 768; } catch (_) { return window.innerWidth <= 768; } };
+const _ehCelular = () => { try { return window.matchMedia('(hover: none)').matches || _telaCel(); } catch (_) { return _telaCel(); } };
 function _podeRecarregarAgora() {
   if (navigator.onLine === false) return false; // sem internet a recarga não consegue renovar o login
   // No celular, recarregar com o app em SEGUNDO PLANO (tela bloqueada) era o que derrubava o
@@ -3804,7 +3785,7 @@ function _podeRecarregarAgora() {
   // campo costuma ficar em foco mesmo depois de voltar para a lista)
   const ae = document.activeElement;
   if (ae && (ae.tagName === 'TEXTAREA' || (ae.tagName === 'INPUT' && ae.type !== 'checkbox')) && String(ae.value || '').trim()) return false;
-  if (window.innerWidth <= 768 && document.body.classList.contains('mobile-chat-open')) return false;
+  if (_telaCel() && document.body.classList.contains('mobile-chat-open')) return false;
   if (document.body.classList.contains('voltando')) return false;
   if (typeof _trayAtiva !== 'undefined' && _trayAtiva) return false;
   if (Date.now() - _ultimaInteracao < 15000) return false;
@@ -5502,7 +5483,7 @@ async function toggleArquivar(phone) {
   const c = allContacts.find(x => x.phone === phone); if (!c) return;
   const nv = !c.archived;
   c.archived = nv;
-  if (nv && currentPhone === phone && typeof closeChat === 'function' && window.matchMedia('(max-width: 768px)').matches) { try { closeChat(); } catch (_) {} }
+  if (nv && currentPhone === phone && typeof closeChat === 'function' && _telaCel()) { try { closeChat(); } catch (_) {} }
   if (!nv && window._verArquivadas && !(allContacts || []).some(x => x.archived)) window._verArquivadas = false;
   renderContacts(sortContacts(allContacts));
   try {
@@ -5594,7 +5575,7 @@ function renderContacts(contacts) {
   if (!_listaTeto) _listaTeto = _listaBase();
   if (_totalLista > _listaTeto) contacts = contacts.slice(0, _listaTeto);
   _listaTotal = _totalLista;
-  const _naLista = window.matchMedia('(max-width: 768px)').matches && !document.body.classList.contains('mobile-chat-open'); // (uma vez por desenho, não por linha)
+  const _naLista = _telaCel() && !document.body.classList.contains('mobile-chat-open'); // (uma vez por desenho, não por linha)
   const _htmlLinhas = contacts.map(c => {
     // Etiquetas não aparecem mais na lista de conversas — só nos detalhes do cliente
     const tagsHtml = '';
@@ -5696,7 +5677,7 @@ let _pillLastPhone = '', _pillLastTotal = 0, _pillCount = 0, _pillLastIds = new 
 // no computador a lista e a conversa convivem na mesma tela.
 function _conversaNaTela() {
   try {
-    if (!window.matchMedia('(max-width: 768px)').matches) return !!currentPhone;
+    if (!_telaCel()) return !!currentPhone;
     return document.body.classList.contains('mobile-chat-open');
   } catch (_) { return true; }
 }
@@ -5941,7 +5922,7 @@ async function _iaSugCarregaStatus() {
   try { _iaSugPinta(); } catch (_) {}
 }
 // 📵 Sugestão da IA só no PC: no celular ela pediu para tirar (não pede ao servidor nem mostra o cartão)
-function _iaSugNoCelular() { try { return window.matchMedia('(max-width: 768px)').matches; } catch (_) { return window.innerWidth <= 768; } }
+function _iaSugNoCelular() { try { return _telaCel(); } catch (_) { return _telaCel(); } }
 function _iaSugAtiva() { return !!(_iaSugStatus && _iaSugStatus.ligada && _iaSugStatus.chave) && !_iaSugNoCelular(); }
 function _iaSugSobrou() { return !!(_iaSug && _iaSug.msgs.some((_, i) => !_iaSug.usadas.has(i))); }
 function _iaSugAvalia(phone, msgs) {
@@ -8775,8 +8756,8 @@ async function selectContact(phone, name, accountId) {
         <button onclick="toggleNotaModo()" style="flex:0 0 auto;background:#fff;border:1px solid #e0c98a;border-radius:7px;padding:4px 10px;font-size:12px;font-weight:600;color:#8c6d1f;cursor:pointer;font-family:inherit">Voltar a responder</button>
       </div>
       <div id="input-tools">
-      <button class="btn-template-icon" id="btn-composer-tool" onclick="openComposerTool()" title="${window.matchMedia('(max-width: 768px)').matches ? 'Respostas rápidas' : 'Enviar modelo (API)'}">
-        ${window.matchMedia('(max-width: 768px)').matches
+      <button class="btn-template-icon" id="btn-composer-tool" onclick="openComposerTool()" title="${_telaCel() ? 'Respostas rápidas' : 'Enviar modelo (API)'}">
+        ${_telaCel()
           ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/></svg>'
           : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 8h10M7 12h6M7 16h8"/></svg>'}
       </button>
@@ -10850,7 +10831,7 @@ function goBackToSidebar() {
 //      volta para o zero NA HORA (no próprio aviso de rolagem), ao voltar para o app, ao focar um campo, e numa
 //      conferida a cada 2 s. Só mexe na rolagem de LADO; a de cima/baixo (teclado do iPhone) fica como está.
 (function initTelaNoLugar() {
-  const cel = () => { try { return window.matchMedia('(max-width: 768px)').matches; } catch (_) { return false; } };
+  const cel = () => { try { return _telaCel(); } catch (_) { return false; } };
   const arruma = () => {
     try {
       if (!cel()) return false;
@@ -11092,7 +11073,7 @@ function _ensurePresenceWatch() {
 // borda do teclado — o campo de mensagem e as ferramentas ficam SEMPRE à vista.
 (function () {
   if (!window.visualViewport) return;
-  const mob = () => window.matchMedia('(max-width: 768px)').matches;
+  const mob = () => _telaCel();
   let raf = null, prevH = window.visualViewport.height, fullH = window.visualViewport.height;
   const editavelEmFoco = () => { const e = document.activeElement; if (!e) return false; const t = e.tagName; return t === 'TEXTAREA' || t === 'SELECT' || e.isContentEditable || (t === 'INPUT' && !/^(checkbox|radio|button|submit|file|range|color)$/i.test(e.type || '')); };
   // REGRA DA ALTURA: o teclado é detectado comparando com a MAIOR altura já vista
@@ -13419,7 +13400,7 @@ function _mpAjustaTela() {
   if (!ov || ov.style.display !== 'flex') return;
   const vv = window.visualViewport;
   // MESMA condição da folha de estilo — os dois têm de concordar sempre
-  const noCelular = window.matchMedia('(max-width: 768px) and (pointer: coarse)').matches;
+  const noCelular = (_telaCel() && window.matchMedia('(pointer: coarse)').matches);
   if (!noCelular || !vv) { // computador: nada disso é preciso
     ov.style.top = '0'; ov.style.height = ''; ov.style.bottom = '0'; // '' desfazia o inset:0 e o fundo encolhia
     document.documentElement.style.removeProperty('--mp-img');
@@ -13924,7 +13905,7 @@ function handleFilesSelect(files) {
 }
 // Computador (tela larga e mouse) = bandeja de miniaturas no campo; celular = prévia grande
 function _trayNoPc() {
-  try { return window.innerWidth > 768 && !(window.matchMedia && window.matchMedia('(pointer: coarse)').matches); } catch (_) { return window.innerWidth > 768; }
+  try { return !_telaCel() && !(window.matchMedia && window.matchMedia('(pointer: coarse)').matches); } catch (_) { return !_telaCel(); }
 }
 let _trayAtiva = false;
 function _renderAnexosTray() {
@@ -14667,7 +14648,7 @@ function _ajustaOverlayTeclado(ov, aberto) {
   if (ov._dedo) { ov._ajustePendente = true; return; }
   const vv = window.visualViewport;
   const normal = () => { ov.style.top = '0'; ov.style.height = ''; ov.style.bottom = '0'; }; // volta a cobrir a tela inteira
-  if (!aberto || !vv || window.innerWidth > 768) { normal(); return; }
+  if (!aberto || !vv || !_telaCel()) { normal(); return; }
   const alt = Math.max(160, Math.min(Math.round(vv.height), window.innerHeight));
   const querTopo = Math.max(0, Math.min(Math.round(vv.offsetTop || 0), Math.max(0, window.innerHeight - alt)));
   let base = 0; try { base = Math.round(document.body.getBoundingClientRect().top); } catch (_) {}
@@ -14837,7 +14818,7 @@ function vEscolha(o) {
   // x.estrela = { on, ao }: estrela de favorito ao lado da opção (ao = código montado pelo app)
   // semCancelar: só as opções da lista (fechar pelo Esc ou clicando fora)
   const btns = o.semCancelar ? '' : `<button class="btn-cancel" onclick="_vdlgFecha(null)">Cancelar</button>`;
-  return _vdlgAbre({ titulo: escHtml(o.titulo || 'Escolha'), texto: o.texto || '', textoHtml: o.textoHtml, campos: lista, botoes: btns, foco: (busca && !window.matchMedia('(max-width: 768px)').matches) ? 'vdlg-busca' : undefined }); // (no celular não foca: abriria o teclado) // textoHtml: montado pelo app (o "Por quê?" da IA), nunca texto de alguém
+  return _vdlgAbre({ titulo: escHtml(o.titulo || 'Escolha'), texto: o.texto || '', textoHtml: o.textoHtml, campos: lista, botoes: btns, foco: (busca && !_telaCel()) ? 'vdlg-busca' : undefined }); // (no celular não foca: abriria o teclado) // textoHtml: montado pelo app (o "Por quê?" da IA), nunca texto de alguém
 }
 // Confirmação FORTE: só libera quando você digita a palavra pedida
 function vConfirmDigite(o) {
@@ -17945,7 +17926,7 @@ function _mnavVisible(show) {
 
 // Computador = modelos aprovados; Celular = respostas rápidas (no lugar do ícone)
 function openComposerTool() {
-  if (window.matchMedia('(max-width: 768px)').matches) {
+  if (_telaCel()) {
     const p = document.getElementById('qr-popup');
     if (p && p.style.display === 'block') { hideQRPopup(); return; } // 2º toque fecha
     // Celular: o funciona como digitar "/" — coloca a barra no campo, abre o
