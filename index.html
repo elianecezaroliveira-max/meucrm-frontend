@@ -3,6 +3,38 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"/>
+<script>
+// 📱↔ (v705) CELULAR DEITADO — ela (09/12): "Filaz no celular, de lado é ruim usar". Deitado, o iPhone passa de 768 px de
+// largura (844, 926, 932…) e a página caía na tela de COMPUTADOR espremida em 390 px de altura: barra lateral, lista,
+// painel do lead e a conversa cortada. O manifesto já pede "em pé", mas o iPhone não obedece. Em vez de mexer em cada
+// regra de tela, a página pede ao navegador 768 px de largura quando é um CELULAR (toque, lado menor da tela até 500 px)
+// DEITADO (e mais largo que 768): tudo o que decide "é celular" — CSS e código — passa a valer igual ao celular em pé.
+// Em pé, tablet e computador: nada muda. Roda aqui no topo para a tela já nascer certa.
+(function () {
+  var m = document.querySelector('meta[name="viewport"]'); if (!m) return;
+  var EM_PE = m.getAttribute('content'), DEITADO = 'width=768, user-scalable=no, viewport-fit=cover';
+  function ehCelular() { try { return window.matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) <= 500 && Math.max(screen.width, screen.height) > 768; } catch (_) { return false; } }
+  // deitado = o aparelho diz que está deitado E a página está mais larga que alta (o teclado aberto em pé encurta a
+  // página, mas o aparelho continua "em pé"; e um aparelho que informa errado não vira a tela em pé de cabeça para baixo)
+  function deitado() {
+    if (!(window.innerWidth > window.innerHeight)) return false;
+    try { if (screen.orientation && screen.orientation.type) return /landscape/.test(screen.orientation.type); } catch (_) {}
+    if (typeof window.orientation === 'number') return Math.abs(window.orientation) === 90;
+    try { return window.matchMedia('(orientation: landscape)').matches; } catch (_) { return false; }
+  }
+  function acerta() {
+    var quer = (ehCelular() && deitado()) ? DEITADO : EM_PE;
+    if (m.getAttribute('content') !== quer) m.setAttribute('content', quer);
+    try { document.documentElement.classList.toggle('cel-deitado', quer === DEITADO); } catch (_) {}
+  }
+  window._telaDeitada = acerta;
+  acerta();
+  window.addEventListener('orientationchange', function () { acerta(); setTimeout(acerta, 250); setTimeout(acerta, 700); });
+  try { if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', function () { acerta(); setTimeout(acerta, 250); }); } catch (_) {}
+  window.addEventListener('pageshow', acerta);
+  var t = 0; window.addEventListener('resize', function () { clearTimeout(t); t = setTimeout(acerta, 120); });
+})();
+</script>
 <title>FILAZ</title>
 
 <!-- Supabase Auth (login com Google) -->
@@ -1639,6 +1671,14 @@ body.dark .tt-grade { background:#111b21 }
   #tasks-page-topbar label { font-size: 12px !important; }
 }
 
+/* 📱↔ (v705) CELULAR DEITADO (a classe "cel-deitado" vem do script do topo da página): a barra do alto não é espremida
+   pela falta de altura, a área das conversas ocupa o que sobra, e nada fica debaixo do entalhe/câmera — que, deitado,
+   fica de LADO. */
+html.cel-deitado #topbar { flex-shrink: 0; padding-top: 5px; padding-bottom: 5px; }
+html.cel-deitado #layout { flex: 1 1 0; min-height: 0; height: auto; }
+html.cel-deitado body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); box-sizing: border-box; }
+html.cel-deitado #mobile-nav { right: calc(16px + env(safe-area-inset-right)); bottom: calc(10px + env(safe-area-inset-bottom)); }
+
 /* Viewport height fix para iOS Safari (teclado virtual) */
 @supports (-webkit-touch-callout: none) {
   body { height: -webkit-fill-available; }
@@ -2756,7 +2796,7 @@ window.addEventListener('load', initAuth);
 <div id="faixa-parada" style="display:none;background:#c0392b;color:#fff;font-size:13px;font-weight:700;padding:7px 14px;text-align:center;position:relative;z-index:50">⛔ PARADA GERAL: bots e gotejamento parados <span id="faixa-parada-desde" style="font-weight:500"></span> — nada é enviado. <button onclick="paradaGeral(false)" style="margin-left:10px;background:#fff;color:#c0392b;border:0;border-radius:12px;padding:3px 12px;font-weight:700;cursor:pointer;font-family:inherit">▶ Retomar</button></div>
 <!-- TOPBAR -->
 <div id="topbar">
-  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v704</span></h1>
+  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v705</span></h1>
   <span id="server-status"><span id="server-dot"></span><span id="server-url-label">não conectado</span></span>
   <button id="btn-push" onclick="enablePushNotifications()" title="Receber notificações de novas mensagens"
     style="display:none;background:#fff;color:#00806a;border:1px solid #00a884;border-radius:14px;font-weight:600;padding:4px 10px;font-size:12px"><i class=ic-bell></i> Ativar avisos</button>
@@ -3662,7 +3702,7 @@ window.addEventListener('load', initAuth);
     <label style="display:flex;align-items:center;gap:6px;color:#131c20;font-size:13px;cursor:pointer">
       <input type="checkbox" id="bot-active-check" checked /> Ativo
     </label>
-    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v704</span>
+    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v705</span>
     <button class="btn-secondary" onclick="organizeBot()" title="Reorganizar os nós automaticamente" style="margin-left:auto">Organizar</button>
     <button class="btn-primary" onclick="saveBotFlow()">Salvar</button>
   </div>
@@ -3736,7 +3776,7 @@ window.addEventListener('unhandledrejection', function (ev) {
 
 // ── ATUALIZAÇÃO AUTOMÁTICA: o app confere a cada 30s se há versão nova
 // publicada (version.txt) e se ATUALIZA SOZINHO — sem recarregar na mão.
-const APP_VER = 704;
+const APP_VER = 705;
 async function _checkAppUpdate() {
   try {
     const r = await fetch('/version.txt?_t=' + Date.now(), { cache: 'no-store' });
