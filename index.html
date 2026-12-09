@@ -2777,7 +2777,7 @@ window.addEventListener('load', initAuth);
 <div id="faixa-parada" style="display:none;background:#c0392b;color:#fff;font-size:13px;font-weight:700;padding:7px 14px;text-align:center;position:relative;z-index:50">⛔ PARADA GERAL: bots e gotejamento parados <span id="faixa-parada-desde" style="font-weight:500"></span> — nada é enviado. <button onclick="paradaGeral(false)" style="margin-left:10px;background:#fff;color:#c0392b;border:0;border-radius:12px;padding:3px 12px;font-weight:700;cursor:pointer;font-family:inherit">▶ Retomar</button></div>
 <!-- TOPBAR -->
 <div id="topbar">
-  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v706</span></h1>
+  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v707</span></h1>
   <span id="server-status"><span id="server-dot"></span><span id="server-url-label">não conectado</span></span>
   <button id="btn-push" onclick="enablePushNotifications()" title="Receber notificações de novas mensagens"
     style="display:none;background:#fff;color:#00806a;border:1px solid #00a884;border-radius:14px;font-weight:600;padding:4px 10px;font-size:12px"><i class=ic-bell></i> Ativar avisos</button>
@@ -3683,7 +3683,7 @@ window.addEventListener('load', initAuth);
     <label style="display:flex;align-items:center;gap:6px;color:#131c20;font-size:13px;cursor:pointer">
       <input type="checkbox" id="bot-active-check" checked /> Ativo
     </label>
-    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v706</span>
+    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v707</span>
     <button class="btn-secondary" onclick="organizeBot()" title="Reorganizar os nós automaticamente" style="margin-left:auto">Organizar</button>
     <button class="btn-primary" onclick="saveBotFlow()">Salvar</button>
   </div>
@@ -3757,7 +3757,7 @@ window.addEventListener('unhandledrejection', function (ev) {
 
 // ── ATUALIZAÇÃO AUTOMÁTICA: o app confere a cada 30s se há versão nova
 // publicada (version.txt) e se ATUALIZA SOZINHO — sem recarregar na mão.
-const APP_VER = 706;
+const APP_VER = 707;
 async function _checkAppUpdate() {
   try {
     const r = await fetch('/version.txt?_t=' + Date.now(), { cache: 'no-store' });
@@ -4421,6 +4421,7 @@ function renderAccountsModal(accounts) {
       ${!isEvo && acc.status !== 'connected' ? `<button class="btn-rename" style="color:#1877f2" onclick="ativarNumeroMeta('${acc.id}')" title="Diagnóstico e ativação do número na Meta (registra na Cloud API)"><i class=ic-zap></i> Ativar na Meta</button>` : ''}
       ${!isEvo ? `<button class="btn-rename" onclick="trocarTokenDaConta('${acc.id}')" title="Trocar o token da Meta desta conta (quando vence ou a Meta recusa: 'Token desta conta inválido ou vencido')">🔑</button>` : ''}
       <button class="btn-rename" onclick="silencioEditar('${acc.id}')" title="Não perturbe: horário e dias em que este número não envia nada (bots esperam, gotejamento espera, envio à mão pede confirmação)">🌙</button>
+      ${acc.pc ? `<button class="btn-rename" id="pc-fora-btn" onclick="pcForaLista()" title="Conversas do WhatsApp do PC que você escolheu não mostrar no FILAZ (para voltar a trazer)">🙈</button>` : ''}
       ${acc.pc ? '' : `<button class="btn-rename" onclick="openWaProfile('${acc.id}')" title="Perfil do número (foto, recado, descrição)"><i class=ic-user></i></button>`}
       <button class="btn-rename" onclick="renameAccount('${acc.id}')" title="Renomear conta"><i class=ic-pencil></i></button>
       <button class="btn-delete" onclick="deleteAccount('${acc.id}')" title="Remover conta"><i class=ic-trash></i></button>
@@ -7948,6 +7949,52 @@ async function exportarConversaPdf(phone) {
   w.document.open(); w.document.write(html); w.document.close();
   setTimeout(() => { try { w.focus(); w.print(); } catch (_) {} }, 700);
 }
+// 🙈 (v707) CONVERSA DO PC QUE ELA NÃO QUER NO FILAZ — ela (10/12, print de uma conversa pessoal que veio do WhatsApp do
+// PC): "Essa conversa, quando for no PC, eu não quero ver ela, ok? no FILAZ". No menu da conversa (botão direito / "⋯" /
+// dedo segurado), nas conversas que vêm do WhatsApp do PC: "Não mostrar esta conversa do PC". O servidor (v487) tira o
+// que o PC trouxe (lixeira, 30 dias) e para de trazer; o que é dos números da API fica. Para voltar atrás: o "Desfazer"
+// do aviso, ou Contas → PC → 🙈 (a lista das conversas escondidas).
+const _ehConversaDoPC = (c, phone) => { try { if (_ehFonePcInterno(phone)) return true; const a = c && (window._accountsById || {})[c.account_id]; return !!(a && a.pc); } catch (_) { return false; } };
+function _pcSaiDaTela(phone, contatoSaiu) {
+  if (contatoSaiu) { allContacts = (allContacts || []).filter(x => x.phone !== phone); try { if (searchResults) searchResults = searchResults.filter(x => x.phone !== phone); } catch (_) {} }
+  if (currentPhone === phone) { // estava aberta: volta para a tela inicial (no celular, para a lista)
+    currentPhone = null; currentName = ''; currentAccountId = null;
+    const chatArea = document.getElementById('chat-area');
+    if (chatArea) chatArea.innerHTML = '<div id="no-chat"><p>Selecione uma conversa</p><span style="font-size:13px">Escolha um contato à esquerda, ou use a busca para achar uma pessoa ou uma mensagem.</span></div>';
+    document.getElementById('layout')?.classList.remove('mobile-chat-open'); document.body.classList.remove('mobile-chat-open');
+    const lp = document.getElementById('lead-panel'); if (lp) { lp.classList.add('lp-hidden'); lp.innerHTML = ''; }
+  }
+  try { applyFilters(); } catch (_) {}
+  try { loadContacts(); } catch (_) {}
+}
+async function pcNaoTrazer(phone) {
+  const c = (allContacts || []).find(x => x.phone === phone); const nome = (c && c.name) || phone;
+  if (!await vConfirm({ titulo: 'Não mostrar esta conversa do PC', texto: `As mensagens de "${nome}" que vieram do WhatsApp do PC saem do FILAZ (ficam 30 dias na lixeira) e o FILAZ para de trazer esta conversa.\n\nNo WhatsApp do PC nada muda. Para voltar atrás depois: Contas → PC → 🙈.`, confirmar: 'Não mostrar' })) return;
+  try {
+    const r = await fetch(SERVER_URL + '/pc/fora', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone, fora: true }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || d.error) { showToast(d.error || 'Não consegui tirar esta conversa.', 'err', 7000); return; }
+    _pcSaiDaTela(phone, !!d.contatoSaiu);
+    showToast('"' + nome + '" não vem mais do WhatsApp do PC para o FILAZ.', 'ok', 9000, { label: 'Desfazer', fn: () => pcVoltaATrazer(phone, nome) });
+  } catch (e) { showToast('Não consegui tirar esta conversa: ' + (e.message || e), 'err', 7000); }
+}
+async function pcVoltaATrazer(phone, nome) {
+  try {
+    const r = await fetch(SERVER_URL + '/pc/fora', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone, fora: false }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || d.error) { showToast(d.error || 'Não consegui voltar a trazer esta conversa.', 'err', 7000); return; }
+    showToast('Pronto: "' + (nome || phone) + '" volta a aparecer quando a conversa for aberta no WhatsApp do PC.', 'ok', 7000);
+  } catch (e) { showToast('Não consegui voltar a trazer esta conversa: ' + (e.message || e), 'err', 7000); }
+}
+async function pcForaLista() {
+  try {
+    const d = await fetch(SERVER_URL + '/pc/fora').then(r => r.json());
+    const l = (d && d.conversas) || [];
+    if (!l.length) { showToast('Nenhuma conversa do WhatsApp do PC está escondida.', 'ok', 5000); return; }
+    const v = await vEscolha({ titulo: 'Conversas do PC que não vêm para o FILAZ', texto: 'Toque numa conversa para voltar a trazê-la do WhatsApp do PC.', opcoes: l.map(x => ({ v: x.phone, t: x.nome || x.phone })) });
+    if (v) pcVoltaATrazer(v, (l.find(x => x.phone === v) || {}).nome);
+  } catch (e) { showToast('Não consegui ler a lista: ' + (e.message || e), 'err', 6000); }
+}
 // ── Menu "⋯" da conversa (computador) ──
 function openContactMenu(ev, phone) {
   _menuAbertoEm = Date.now(); // o clique que vem do próprio toque longo não vale
@@ -7969,6 +8016,7 @@ function openContactMenu(ev, phone) {
     `<div class="cm-item" onclick="toggleMute('${phone}');closeContactMenu()">${c && c.muted ? '<i class=ic-bell></i> Reativar notificações' : '<i class=ic-mute></i> Silenciar conversa'}</div>` +
     `<div class="cm-item" onclick="closeContactMenu();passarConversa('${phone}')"><i class=ic-users></i> Passar para…${c && c.responsavel ? ' <span style="color:#8696a0;font-size:11px">(' + escHtml(_nomeAutor(c.responsavel)) + ')</span>' : ''}</div>` +
     (_ehFonePcInterno(phone) ? `<div class="cm-item" id="cm-pc-juntar" onclick="closeContactMenu();pcJuntarAbrir('${phone}')"><i class=ic-users></i> Juntar com um lead do FILAZ</div>` : '') +
+    (_ehConversaDoPC(c, phone) ? `<div class="cm-item" id="cm-pc-fora" onclick="closeContactMenu();pcNaoTrazer('${phone}')" title="Tira do FILAZ o que veio do WhatsApp do PC nesta conversa e para de trazer (no WhatsApp do PC nada muda)">🙈 Não mostrar esta conversa do PC</div>` : '') +
     `<div class="cm-item" onclick="closeContactMenu();exportarConversaPdf('${phone}')"><i class=ic-doc></i> Exportar conversa (PDF)</div>` +
     `<div class="cm-item" onclick="closeContactMenu();toggleArquivar('${phone}')"><i class=ic-folder></i> ${c && c.archived ? 'Desarquivar conversa' : 'Arquivar conversa'}</div>` +
     `<div class="cm-item" style="color:${c && c.blocked ? '#00806a' : '#c0392b'}" onclick="closeContactMenu();toggleBloqueio('${phone}')"><i class=ic-lock></i> ${c && c.blocked ? 'Desbloquear contato' : 'Bloquear contato'}</div>` +
