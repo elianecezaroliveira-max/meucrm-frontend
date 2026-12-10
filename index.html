@@ -2777,7 +2777,7 @@ window.addEventListener('load', initAuth);
 <div id="faixa-parada" style="display:none;background:#c0392b;color:#fff;font-size:13px;font-weight:700;padding:7px 14px;text-align:center;position:relative;z-index:50">⛔ PARADA GERAL: bots e gotejamento parados <span id="faixa-parada-desde" style="font-weight:500"></span> — nada é enviado. <button onclick="paradaGeral(false)" style="margin-left:10px;background:#fff;color:#c0392b;border:0;border-radius:12px;padding:3px 12px;font-weight:700;cursor:pointer;font-family:inherit">▶ Retomar</button></div>
 <!-- TOPBAR -->
 <div id="topbar">
-  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v709</span></h1>
+  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v710</span></h1>
   <span id="server-status"><span id="server-dot"></span><span id="server-url-label">não conectado</span></span>
   <button id="btn-push" onclick="enablePushNotifications()" title="Receber notificações de novas mensagens"
     style="display:none;background:#fff;color:#00806a;border:1px solid #00a884;border-radius:14px;font-weight:600;padding:4px 10px;font-size:12px"><i class=ic-bell></i> Ativar avisos</button>
@@ -3683,7 +3683,7 @@ window.addEventListener('load', initAuth);
     <label style="display:flex;align-items:center;gap:6px;color:#131c20;font-size:13px;cursor:pointer">
       <input type="checkbox" id="bot-active-check" checked /> Ativo
     </label>
-    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v709</span>
+    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v710</span>
     <button class="btn-secondary" onclick="organizeBot()" title="Reorganizar os nós automaticamente" style="margin-left:auto">Organizar</button>
     <button class="btn-primary" onclick="saveBotFlow()">Salvar</button>
   </div>
@@ -3757,7 +3757,7 @@ window.addEventListener('unhandledrejection', function (ev) {
 
 // ── ATUALIZAÇÃO AUTOMÁTICA: o app confere a cada 30s se há versão nova
 // publicada (version.txt) e se ATUALIZA SOZINHO — sem recarregar na mão.
-const APP_VER = 709;
+const APP_VER = 710;
 async function _checkAppUpdate() {
   try {
     const r = await fetch('/version.txt?_t=' + Date.now(), { cache: 'no-store' });
@@ -13525,8 +13525,22 @@ function _ditadoPontuacao(t) {
   x = x.replace(/([?!])\s+(\p{Ll})/gu, (m, s1, l) => s1 + ' ' + l.toUpperCase()).replace(/\s+([,?!])/g, '$1').replace(/,\s*([?!.])/g, '$1').replace(/^[,\s]+/, '').trim();
   return { achou, texto: x };
 }
+// 🚫 (v710) ela (10/12): "No meu login, não deixe eu enviar uma mensagem que tenha # ou / na frente". "/" abre as respostas
+// rápidas e "#" os bots; quando nada era escolhido na lista, o atalho digitado ia como mensagem para o lead.
+// Só no login dela. Nada é enviado e o texto continua no campo, para ela escolher na lista ou apagar o sinal.
+function _atalhoNaFrente(t) { return /^[#\/]/.test(String(t || '').trim()); }
+function _barraAtalhoNoEnvio(t) {
+  let dela = false;
+  try { dela = String(window._userEmail || '').trim().toLowerCase() === _CONTA_IA; } catch (_) {}
+  if (!dela || !_atalhoNaFrente(t)) return false;
+  const s = String(t).trim()[0];
+  try { showToast('Não enviei: a mensagem começa com "' + s + '" (atalho de ' + (s === '/' ? 'resposta rápida' : 'bot') + '). Escolha na lista ou apague o "' + s + '".', 'warn'); } catch (_) {}
+  return true;
+}
 async function sendMessage() {
   try { const _cb = allContacts.find(x => x.phone === currentPhone); if (_cb && _cb.blocked) { showToast('Você bloqueou este contato. Desbloqueie para enviar.', 'warn'); return; } } catch (_) {}
+  // 🚫 (v710) no login dela, mensagem começando com "/" ou "#" não sai (nota interna não entra: não vai ao lead)
+  if (!_notaModo && _barraAtalhoNoEnvio((document.getElementById('msg-input') || {}).value)) return;
   _saiDivisoria(); // a divisória sai encolhendo junto com o balão que nasce
   // Fotos na bandeja (computador)? ENVIAR manda as fotos com o texto de legenda
   if (_trayAtiva && _previewList.length) { await confirmMediaSend(); return; }
@@ -14446,6 +14460,7 @@ async function confirmMediaSend() {
   const cp = document.getElementById('mp-caption');
   const _inp = document.getElementById('msg-input');
   const caption = _trayAtiva ? ((_inp && _inp.value.trim()) || '') : ((cp && cp.value.trim()) || '');
+  if (!_notaModo && _barraAtalhoNoEnvio(caption)) return; // 🚫 (v710) legenda começando com "/" ou "#" também não sai (login dela)
   const lista = _previewList.slice();
   closeMediaPreview();
   // o texto do campo virou a legenda: esvazia o campo (e o rascunho) como num envio normal
