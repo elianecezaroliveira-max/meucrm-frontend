@@ -2777,7 +2777,7 @@ window.addEventListener('load', initAuth);
 <div id="faixa-parada" style="display:none;background:#c0392b;color:#fff;font-size:13px;font-weight:700;padding:7px 14px;text-align:center;position:relative;z-index:50">⛔ PARADA GERAL: bots e gotejamento parados <span id="faixa-parada-desde" style="font-weight:500"></span> — nada é enviado. <button onclick="paradaGeral(false)" style="margin-left:10px;background:#fff;color:#c0392b;border:0;border-radius:12px;padding:3px 12px;font-weight:700;cursor:pointer;font-family:inherit">▶ Retomar</button></div>
 <!-- TOPBAR -->
 <div id="topbar">
-  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v708</span></h1>
+  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v709</span></h1>
   <span id="server-status"><span id="server-dot"></span><span id="server-url-label">não conectado</span></span>
   <button id="btn-push" onclick="enablePushNotifications()" title="Receber notificações de novas mensagens"
     style="display:none;background:#fff;color:#00806a;border:1px solid #00a884;border-radius:14px;font-weight:600;padding:4px 10px;font-size:12px"><i class=ic-bell></i> Ativar avisos</button>
@@ -3683,7 +3683,7 @@ window.addEventListener('load', initAuth);
     <label style="display:flex;align-items:center;gap:6px;color:#131c20;font-size:13px;cursor:pointer">
       <input type="checkbox" id="bot-active-check" checked /> Ativo
     </label>
-    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v708</span>
+    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v709</span>
     <button class="btn-secondary" onclick="organizeBot()" title="Reorganizar os nós automaticamente" style="margin-left:auto">Organizar</button>
     <button class="btn-primary" onclick="saveBotFlow()">Salvar</button>
   </div>
@@ -3757,7 +3757,7 @@ window.addEventListener('unhandledrejection', function (ev) {
 
 // ── ATUALIZAÇÃO AUTOMÁTICA: o app confere a cada 30s se há versão nova
 // publicada (version.txt) e se ATUALIZA SOZINHO — sem recarregar na mão.
-const APP_VER = 708;
+const APP_VER = 709;
 async function _checkAppUpdate() {
   try {
     const r = await fetch('/version.txt?_t=' + Date.now(), { cache: 'no-store' });
@@ -15660,6 +15660,7 @@ function renderAvisos() {
           <div style="color:#131c20;font-size:13.5px;line-height:1.45">${escHtml(_semEmoji(n.text))}</div>
           <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:6px">
             <span style="font-size:11px;color:#8696a0">${escHtml(hora)}</span>
+            ${_avFone(n) ? `<span class="av-conversa" onclick="avConversa('${_avFone(n)}')" style="font-size:12px;color:#00806a;font-weight:600;cursor:pointer">Abrir conversa ›</span>` : ''}
             ${alvo ? `<span onclick="avIr('${escHtml(n.alvo)}')" style="font-size:12px;color:#00806a;font-weight:600;cursor:pointer">${escHtml(alvo[0])} ›</span>` : ''}
             <span onclick="avNaoLido('${id}',${n.read ? 'false' : 'true'})" style="font-size:12px;color:#667781;cursor:pointer">${n.read ? 'Marcar como não lido' : 'Marcar como lido'}</span>
           </div>
@@ -15670,6 +15671,16 @@ function renderAvisos() {
   el.innerHTML = barra + html;
 }
 function avFiltrar(t) { _avFiltro = t; renderAvisos(); }
+// 💬 (v709) ela (10/12, print do aviso "Um bot não conseguiu enviar uma mensagem pelo número…"): "Deveria aparecer a opção
+// de ir para o chat que deu erro". O aviso agora traz o lead (n.fone, só dígitos) e ganha "Abrir conversa ›".
+function _avFone(n) { const f = String((n && n.fone) || '').replace(/\D/g, ''); return f.length >= 8 ? f : ''; }
+function avConversa(fone) {
+  fone = String(fone || '').replace(/\D/g, ''); if (!fone) return;
+  const lista = allContacts || [];
+  const c = lista.find(x => String(x.phone) === fone) || lista.find(x => String(x.phone || '').slice(-8) === fone.slice(-8));
+  closeNotices();
+  try { selectContact((c && c.phone) || fone, (c && c.name) || fone, (c && c.account_id) || ''); } catch (_) {}
+}
 function avIr(alvo) {
   const a = _AV_ALVOS[alvo]; if (!a) return;
   closeNotices();
