@@ -636,6 +636,13 @@ function _telaCel() { try { return window.matchMedia(_Q_TELA_CEL).matches; } cat
   #send-tmpl-modal h3 { font-size: 16px; font-weight: 600; margin-bottom: 16px; }
   .tmpl-select-item { padding: 12px 14px; background: #e9edef; border-radius: 8px; margin-bottom: 8px; cursor: pointer; border: 2px solid transparent; transition: border-color 0.15s; }
   .tmpl-select-item:hover { border-color: #d1d7db; }
+  /* ⭐ (v711) estrela de favorito do modelo (por número) */
+  .tmpl-select-item { position: relative; }
+  .tmpl-select-item .tmpl-select-name { padding-right: 38px; }
+  .tmpl-fav-btn { position: absolute; top: 6px; right: 6px; width: 34px; height: 34px; background: none; border: none; border-radius: 8px; font-size: 21px; line-height: 1; color: #8696a0; cursor: pointer; font-family: inherit; }
+  .tmpl-fav-btn:hover { background: rgba(0,0,0,.06); color: #54656f; }
+  .tmpl-fav-btn.on, .tmpl-fav-btn.on:hover { color: #f5a400; }
+  body.dark .tmpl-fav-btn:hover { background: rgba(255,255,255,.08); }
   .tmpl-select-item.selected { border-color: #00a884; background: #e7f7ef; }
   .tmpl-select-name { font-size: 14px; font-weight: 600; }
   .tmpl-select-lang { font-size: 11px; color: #667781; margin-top: 2px; }
@@ -2777,7 +2784,7 @@ window.addEventListener('load', initAuth);
 <div id="faixa-parada" style="display:none;background:#c0392b;color:#fff;font-size:13px;font-weight:700;padding:7px 14px;text-align:center;position:relative;z-index:50">⛔ PARADA GERAL: bots e gotejamento parados <span id="faixa-parada-desde" style="font-weight:500"></span> — nada é enviado. <button onclick="paradaGeral(false)" style="margin-left:10px;background:#fff;color:#c0392b;border:0;border-radius:12px;padding:3px 12px;font-weight:700;cursor:pointer;font-family:inherit">▶ Retomar</button></div>
 <!-- TOPBAR -->
 <div id="topbar">
-  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v710</span></h1>
+  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v711</span></h1>
   <span id="server-status"><span id="server-dot"></span><span id="server-url-label">não conectado</span></span>
   <button id="btn-push" onclick="enablePushNotifications()" title="Receber notificações de novas mensagens"
     style="display:none;background:#fff;color:#00806a;border:1px solid #00a884;border-radius:14px;font-weight:600;padding:4px 10px;font-size:12px"><i class=ic-bell></i> Ativar avisos</button>
@@ -3683,7 +3690,7 @@ window.addEventListener('load', initAuth);
     <label style="display:flex;align-items:center;gap:6px;color:#131c20;font-size:13px;cursor:pointer">
       <input type="checkbox" id="bot-active-check" checked /> Ativo
     </label>
-    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v710</span>
+    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v711</span>
     <button class="btn-secondary" onclick="organizeBot()" title="Reorganizar os nós automaticamente" style="margin-left:auto">Organizar</button>
     <button class="btn-primary" onclick="saveBotFlow()">Salvar</button>
   </div>
@@ -3757,7 +3764,7 @@ window.addEventListener('unhandledrejection', function (ev) {
 
 // ── ATUALIZAÇÃO AUTOMÁTICA: o app confere a cada 30s se há versão nova
 // publicada (version.txt) e se ATUALIZA SOZINHO — sem recarregar na mão.
-const APP_VER = 710;
+const APP_VER = 711;
 async function _checkAppUpdate() {
   try {
     const r = await fetch('/version.txt?_t=' + Date.now(), { cache: 'no-store' });
@@ -19562,20 +19569,66 @@ async function loadApprovedTemplates() {
     const res = await fetch(SERVER_URL + '/templates?account_id=' + currentAccountId);
     const templates = await res.json();
     const approved = await _semOcultos((Array.isArray(templates) ? templates : []).filter(t => t.status === 'APPROVED'));
+    await carregarFavModelos(true); // ⭐ (v711) os favoritos deste número (sempre os da conta: favoritou noutro aparelho)
     if (!approved.length) {
+      _tmplSendLista = [];
       el.innerHTML = '<p style="color:#667781;font-size:13px">Nenhum modelo aprovado. Crie e aguarde a aprovação do Meta.</p>';
       return;
     }
-    el.innerHTML = approved.map(t => {
-      const body = t.components?.find(c => c.type === 'BODY');
-      const chave = (tmplNome(t) + ' ' + t.name + ' ' + (body ? body.text : '')).toLowerCase(); // (busca por nome e texto)
-      return `<div class="tmpl-select-item" data-busca="${escHtml(chave)}" onclick="selectTemplate(this,'${t.id}','${t.name}','${t.language}',${JSON.stringify(t.components).replace(/"/g,'&quot;')})">
+    _tmplSendLista = approved;
+    _tmplSendPinta();
+  } catch(e) { el.innerHTML = '<p style="color:#ef4444;font-size:13px">Erro ao carregar modelos.</p>'; }
+}
+// ⭐ (v711) MODELOS FAVORITOS POR NÚMERO — ela (14/12, print da janela "Enviar Modelo"): "eu quero a opção de poder favoritar
+// os modelos pelo chat … eu favoritei hoje uma conversa no 54, então, para todos os chats que tiver o número 54, é para
+// continuar favoritado … o favoritado fica lá no topo".
+// A estrela de cada modelo vale para o NÚMERO da conversa (a conta): favoritou num chat do 54, fica favorito em todo chat
+// do 54 — e só neles. Fica guardado na conta (settings tmpl_fav = { idDoNúmero: [idDoModelo, …] }), então vale no PC e
+// no celular. Os favoritos sobem para o topo, na ordem em que foram favoritados; o resto continua na ordem de sempre.
+let _tmplFav = {}, _tmplSendLista = [];
+async function carregarFavModelos() {
+  try {
+    const j = await (await fetch(SERVER_URL + '/settings/tmpl_fav')).json();
+    const o = j && j.value ? JSON.parse(j.value) : {};
+    _tmplFav = (o && typeof o === 'object' && !Array.isArray(o)) ? o : {};
+  } catch (_) { _tmplFav = _tmplFav || {}; } // sem rede: fica com o que já tinha
+  return _tmplFav;
+}
+function _tmplFavDe(acc) { const l = _tmplFav[String(acc || '')]; return Array.isArray(l) ? l.map(String) : []; }
+function _tmplSendPinta() {
+  const el = document.getElementById('tmpl-select-list'); if (!el) return;
+  const favs = _tmplFavDe(currentAccountId);
+  const pos = t => { const i = favs.indexOf(String(t.id)); return i < 0 ? 1e9 : i; };
+  const lista = _tmplSendLista.map((t, i) => ({ t, i })).sort((a, b) => (pos(a.t) - pos(b.t)) || (a.i - b.i)).map(x => x.t);
+  const sel = selectedTemplate ? String(selectedTemplate.id) : '';
+  el.innerHTML = lista.map(t => {
+    const body = t.components?.find(c => c.type === 'BODY');
+    const chave = (tmplNome(t) + ' ' + t.name + ' ' + (body ? body.text : '')).toLowerCase(); // (busca por nome e texto)
+    const fav = favs.includes(String(t.id));
+    return `<div class="tmpl-select-item${fav ? ' fav' : ''}${sel && sel === String(t.id) ? ' selected' : ''}" data-id="${escHtml(String(t.id))}" data-busca="${escHtml(chave)}" onclick="selectTemplate(this,'${t.id}','${t.name}','${t.language}',${JSON.stringify(t.components).replace(/"/g,'&quot;')})">
+        <button type="button" class="tmpl-fav-btn${fav ? ' on' : ''}" title="${fav ? 'Tirar dos favoritos deste número' : 'Favoritar neste número (fica no topo em todas as conversas dele)'}" onclick="tmplFavAlterna(event,'${t.id}')">${fav ? '★' : '☆'}</button>
         <div class="tmpl-select-name">${escHtml(tmplNome(t))}</div>
         <div class="tmpl-select-lang">${_tmplAlias[t.id] ? escHtml(t.name) + ' · ' : ''}${t.language} · ${t.category}</div>
         ${body ? `<div class="tmpl-select-preview">${body.text}</div>` : ''}
       </div>`;
-    }).join('');
-  } catch(e) { el.innerHTML = '<p style="color:#ef4444;font-size:13px">Erro ao carregar modelos.</p>'; }
+  }).join('');
+  try { _tmplSendFiltra(); } catch (_) {} // a busca digitada continua valendo depois de favoritar
+}
+async function tmplFavAlterna(ev, id) {
+  try { ev.stopPropagation(); } catch (_) {} // a estrela não escolhe o modelo
+  const acc = String(currentAccountId || ''); id = String(id || '');
+  if (!acc || !id) return;
+  const antes = _tmplFavDe(acc);
+  const agora = antes.includes(id) ? antes.filter(x => x !== id) : antes.concat([id]);
+  const poe = l => { if (l.length) _tmplFav[acc] = l; else delete _tmplFav[acc]; };
+  poe(agora); _tmplSendPinta();
+  try {
+    const r = await fetch(SERVER_URL + '/settings/tmpl_fav', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value: JSON.stringify(_tmplFav) }) });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+  } catch (_) {
+    poe(antes); _tmplSendPinta(); // não gravou: a estrela volta como estava
+    try { showToast('Não consegui salvar o favorito. Tente de novo.', 'err'); } catch (_) {}
+  }
 }
 
 // Cabeçalho da conversa aberta mostrando o NÚMERO (abriu antes da lista chegar): põe o nome
