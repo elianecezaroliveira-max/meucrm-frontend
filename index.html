@@ -2803,7 +2803,7 @@ window.addEventListener('load', initAuth);
 <div id="faixa-parada" style="display:none;background:#c0392b;color:#fff;font-size:13px;font-weight:700;padding:7px 14px;text-align:center;position:relative;z-index:50">⛔ PARADA GERAL: bots e gotejamento parados <span id="faixa-parada-desde" style="font-weight:500"></span> — nada é enviado. <button onclick="paradaGeral(false)" style="margin-left:10px;background:#fff;color:#c0392b;border:0;border-radius:12px;padding:3px 12px;font-weight:700;cursor:pointer;font-family:inherit">▶ Retomar</button></div>
 <!-- TOPBAR -->
 <div id="topbar">
-  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v713</span></h1>
+  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v714</span></h1>
   <span id="server-status"><span id="server-dot"></span><span id="server-url-label">não conectado</span></span>
   <button id="btn-push" onclick="enablePushNotifications()" title="Receber notificações de novas mensagens"
     style="display:none;background:#fff;color:#00806a;border:1px solid #00a884;border-radius:14px;font-weight:600;padding:4px 10px;font-size:12px"><i class=ic-bell></i> Ativar avisos</button>
@@ -3714,7 +3714,7 @@ window.addEventListener('load', initAuth);
     <label style="display:flex;align-items:center;gap:6px;color:#131c20;font-size:13px;cursor:pointer">
       <input type="checkbox" id="bot-active-check" checked /> Ativo
     </label>
-    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v713</span>
+    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v714</span>
     <button class="btn-secondary" onclick="organizeBot()" title="Reorganizar os nós automaticamente" style="margin-left:auto">Organizar</button>
     <button class="btn-primary" onclick="saveBotFlow()">Salvar</button>
   </div>
@@ -3788,7 +3788,7 @@ window.addEventListener('unhandledrejection', function (ev) {
 
 // ── ATUALIZAÇÃO AUTOMÁTICA: o app confere a cada 30s se há versão nova
 // publicada (version.txt) e se ATUALIZA SOZINHO — sem recarregar na mão.
-const APP_VER = 713;
+const APP_VER = 714;
 async function _checkAppUpdate() {
   try {
     const r = await fetch('/version.txt?_t=' + Date.now(), { cache: 'no-store' });
@@ -5957,6 +5957,20 @@ async function _iaSugCarregaStatus() {
 function _iaSugNoCelular() { try { return _telaCel(); } catch (_) { return _telaCel(); } }
 function _iaSugAtiva() { return !!(_iaSugStatus && _iaSugStatus.ligada && _iaSugStatus.chave) && !_iaSugNoCelular(); }
 function _iaSugSobrou() { return !!(_iaSug && _iaSug.msgs.some((_, i) => !_iaSug.usadas.has(i))); }
+// 📘 (v714) Ela (14/12), sobre o guia de respostas: "Sugira também em conversa nova, sem mensagens anteriores, e no
+// cumprimento do dia (/dia ou /tarde e depois a informação)". Conversa sem nenhuma mensagem: a sugestão é a rápida de
+// cumprimento da hora (/dia, /tarde ou /noite) — montada aqui mesmo, sem pedido à IA. Só sugere: vai se ela enviar.
+function _iaSugNova(phone) {
+  if (!phone || phone !== currentPhone) return;
+  const ch = phone + '|nova|' + new Date().toDateString();
+  if ((_iaSug && _iaSug.phone === phone && _iaSug.chave === ch) || _iaSugFeitas.has(ch)) return; // uma vez por dia em cada conversa
+  const h = new Date().getHours(), at = h < 12 ? 'dia' : h < 18 ? 'tarde' : 'noite';
+  const r = (quickReplies || []).find(q => String(q.title || '').toLowerCase().replace(/^\//, '') === at && String(q.message || '').trim());
+  if (!r) return;
+  _iaSugFeitas.add(ch); _iaSugVazia = null;
+  const it = { tipo: 'rapida', atalho: String(r.title).toLowerCase().replace(/^\//, ''), texto: r.message || '', previa: String(r.message || '').replace(/\s+/g, ' ').slice(0, 90), anexo: !!r.media_url };
+  _iaSug = { phone, chave: ch, itens: [it], msgs: ['[rapida: /' + it.atalho + ']'], usadas: new Set(), noCampo: null, enviadas: [], lead: [], contexto: [], transcricoes: [], explicacao: null, minhas: 0 };
+}
 function _iaSugAvalia(phone, msgs) {
   if (!phone || !Array.isArray(msgs)) return;
   if (!_iaSugAtiva()) { _iaSug = null; _iaSugPinta(); return; }
@@ -5964,6 +5978,8 @@ function _iaSugAvalia(phone, msgs) {
   const reais = msgs.filter(m => m && m.type !== 'note');
   const ult = reais[reais.length - 1];
   if (!ult || ult.direction === 'outbound') {
+    // 📘 (v714) conversa NOVA (nenhuma mensagem ainda): o cumprimento do dia já fica sugerido — sem gastar IA
+    if (!ult) { try { _iaSugNova(phone); } catch (_) {} _iaSugPinta(); return; }
     // 🔔 (v712) lead em "Documentos" que não mandou nada desde a lista: pede a sugestão de COBRANÇA (uma vez por dia)
     try {
       if (_vendasCobraHoje(phone, ult) && !(_iaSug && _iaSug.phone === phone && _iaSugSobrou())) {
@@ -6064,6 +6080,7 @@ function _iaSugVelha() {
   const reais = (currentMessages || []).filter(m => m && m.type !== 'note');
   let ultLead = null; for (let i = reais.length - 1; i >= 0; i--) { if (reais[i].direction !== 'outbound') { ultLead = reais[i]; break; } }
   const ch = String(_iaSug.chave || '');
+  if (/\|nova\|/.test(ch)) return reais.length > 0; // 📘 (v714) o cumprimento de conversa nova vale enquanto ela não tem mensagem
   // 🔔 (v712) a sugestão de cobrança vale enquanto a última mensagem da conversa for a mesma de quando ela nasceu
   if (/\|cobrar\|/.test(ch)) { const u = reais[reais.length - 1]; return !u || ch.indexOf(_iaSug.phone + '|' + u.id + '|cobrar|') !== 0; }
   if (ultLead && !/\|denovo$/.test(ch) && ch !== _iaSug.phone + '|' + ultLead.id) return true;
