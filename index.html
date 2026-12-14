@@ -699,6 +699,25 @@ function _telaCel() { try { return window.matchMedia(_Q_TELA_CEL).matches; } cat
   #pview-toggle { display: flex; gap: 4px; }
   .pv-btn { background: none; border: 1px solid #d1d7db; color: #667781; border-radius: 6px; padding: 5px 9px; cursor: pointer; display: flex; align-items: center; }
   .pv-btn.active { color: #1877f2; border-color: #1877f2; background: #eaf3ff; }
+  /* 🧭 (v712) seletor de pipeline + o que o cartão mostra na etapa "Documentos" de Vendas */
+  #pipe-qual { display: flex; border: 1px solid #d1d7db; border-radius: 8px; overflow: hidden; flex-shrink: 0; }
+  .pq-btn { background: #fff; border: none; color: #54656f; padding: 6px 12px; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+  .pq-btn + .pq-btn { border-left: 1px solid #d1d7db; }
+  .pq-btn.active { background: #00a884; color: #fff; }
+  body.dark #pipe-qual { border-color: #2a3942; }
+  body.dark .pq-btn { background: #111b21; color: #aebac1; }
+  body.dark .pq-btn + .pq-btn { border-color: #2a3942; }
+  body.dark .pq-btn.active { background: #00a884; color: #fff; }
+  .vd-linha { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 6px; }
+  .vd-chip { font-size: 10.5px; font-weight: 700; border-radius: 10px; padding: 2px 8px; border: 1px solid transparent; }
+  .vd-chip.vd-inss { background: #e7f0ff; color: #1557b0; }
+  .vd-chip.vd-siape { background: #e7f7ef; color: #0b7a5c; }
+  .vd-chip.vd-sem { background: #fff4e5; color: #9a5b00; border-color: #f0c987; }
+  .vd-chip.vd-pode { cursor: pointer; }
+  .vd-chip.vd-cobrar { background: #fde8e8; color: #b42318; border-color: #f5b5b0; }
+  .vd-chip.vd-pode:hover { filter: brightness(.96); }
+  .vd-quando { font-size: 10.5px; color: #8696a0; }
+  @media (max-width: 768px) { #pipe-qual { order: 9; width: 100%; } #pipe-qual .pq-btn { flex: 1; padding: 8px 6px; font-size: 13px; } }
   /* Visão em LISTA do pipeline */
   #pipeline-list { display: none; flex: 1; overflow-y: auto; padding: 10px 16px; }
   /* Grade: [check] Nome | Telefone | Etapa | Tags */
@@ -2784,7 +2803,7 @@ window.addEventListener('load', initAuth);
 <div id="faixa-parada" style="display:none;background:#c0392b;color:#fff;font-size:13px;font-weight:700;padding:7px 14px;text-align:center;position:relative;z-index:50">⛔ PARADA GERAL: bots e gotejamento parados <span id="faixa-parada-desde" style="font-weight:500"></span> — nada é enviado. <button onclick="paradaGeral(false)" style="margin-left:10px;background:#fff;color:#c0392b;border:0;border-radius:12px;padding:3px 12px;font-weight:700;cursor:pointer;font-family:inherit">▶ Retomar</button></div>
 <!-- TOPBAR -->
 <div id="topbar">
-  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v711</span></h1>
+  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v713</span></h1>
   <span id="server-status"><span id="server-dot"></span><span id="server-url-label">não conectado</span></span>
   <button id="btn-push" onclick="enablePushNotifications()" title="Receber notificações de novas mensagens"
     style="display:none;background:#fff;color:#00806a;border:1px solid #00a884;border-radius:14px;font-weight:600;padding:4px 10px;font-size:12px"><i class=ic-bell></i> Ativar avisos</button>
@@ -2858,6 +2877,11 @@ window.addEventListener('load', initAuth);
 <div id="pipeline-view">
   <div id="pipeline-topbar">
     <h2>Pipeline de Vendas <span id="pipeline-count" style="font-size:12px;font-weight:600;color:#00a884;background:#e7f7ef;border-radius:12px;padding:3px 10px;margin-left:6px;vertical-align:middle"></span></h2>
+    <!-- 🧭 (v712) dois pipelines: o de disparo (o de sempre) e "Vendas Portabilidade". Só aparece em quem tem os dois. -->
+    <div id="pipe-qual" style="display:none">
+      <button id="pq-disparo" class="pq-btn active" onclick="pipeEscolhe('disparo')" title="Pipeline de disparo">Disparo</button>
+      <button id="pq-vendas" class="pq-btn" onclick="pipeEscolhe('vendas')" title="Pipeline Vendas Portabilidade">Vendas Portabilidade</button>
+    </div>
     <div id="pview-toggle">
       <button id="pv-kanban" class="pv-btn active" onclick="setPipelineView('kanban')" title="Visão Kanban">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="3" y="3" width="5" height="18" rx="1"/><rect x="10" y="3" width="5" height="12" rx="1"/><rect x="17" y="3" width="5" height="15" rx="1"/><rect x="4.3" y="5" width="2.4" height="2.6" rx=".6" fill="currentColor" stroke="none"/></svg>
@@ -3690,7 +3714,7 @@ window.addEventListener('load', initAuth);
     <label style="display:flex;align-items:center;gap:6px;color:#131c20;font-size:13px;cursor:pointer">
       <input type="checkbox" id="bot-active-check" checked /> Ativo
     </label>
-    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v711</span>
+    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v713</span>
     <button class="btn-secondary" onclick="organizeBot()" title="Reorganizar os nós automaticamente" style="margin-left:auto">Organizar</button>
     <button class="btn-primary" onclick="saveBotFlow()">Salvar</button>
   </div>
@@ -3764,7 +3788,7 @@ window.addEventListener('unhandledrejection', function (ev) {
 
 // ── ATUALIZAÇÃO AUTOMÁTICA: o app confere a cada 30s se há versão nova
 // publicada (version.txt) e se ATUALIZA SOZINHO — sem recarregar na mão.
-const APP_VER = 711;
+const APP_VER = 713;
 async function _checkAppUpdate() {
   try {
     const r = await fetch('/version.txt?_t=' + Date.now(), { cache: 'no-store' });
@@ -4844,7 +4868,7 @@ async function populateFilterOptions() {
     }
     const cur = stageSel.value; // preserva a seleção atual
     stageSel.innerHTML = '<option value="">Todos os status</option>' +
-      pipelineStages.map(s => `<option value="${s.id}">${escHtml(s.name)}</option>`).join('');
+      pipelineStages.map(s => `<option value="${s.id}">${escHtml(_etNome(s))}</option>`).join('');
     stageSel.value = cur;
   }
   const allTags = getAllTags();
@@ -5936,9 +5960,17 @@ function _iaSugSobrou() { return !!(_iaSug && _iaSug.msgs.some((_, i) => !_iaSug
 function _iaSugAvalia(phone, msgs) {
   if (!phone || !Array.isArray(msgs)) return;
   if (!_iaSugAtiva()) { _iaSug = null; _iaSugPinta(); return; }
+  try { _vendasRevalida(); } catch (_) {} // 🧭 (v712)
   const reais = msgs.filter(m => m && m.type !== 'note');
   const ult = reais[reais.length - 1];
   if (!ult || ult.direction === 'outbound') {
+    // 🔔 (v712) lead em "Documentos" que não mandou nada desde a lista: pede a sugestão de COBRANÇA (uma vez por dia)
+    try {
+      if (_vendasCobraHoje(phone, ult) && !(_iaSug && _iaSug.phone === phone && _iaSugSobrou())) {
+        const chC = phone + '|' + ult.id + '|cobrar|' + new Date().toDateString();
+        if (!_iaSugFeitas.has(chC) && !(_iaSugFalhas[chC] && Date.now() - _iaSugFalhas[chC] < 20000)) { _iaSugFeitas.add(chC); clearTimeout(_iaSugTimer); _iaSugTimer = setTimeout(() => _iaSugPede(phone, chC, false), 0); }
+      }
+    } catch (_) {}
     // eu falei por último: o cartão só aparece se ainda sobrou sugestão por usar — mas a
     // sugestão continua viva por baixo para APRENDER: tudo o que eu mandar até o lead
     // responder de novo entra no mesmo exemplo (antes, usada a única sugestão, as mensagens
@@ -6032,6 +6064,8 @@ function _iaSugVelha() {
   const reais = (currentMessages || []).filter(m => m && m.type !== 'note');
   let ultLead = null; for (let i = reais.length - 1; i >= 0; i--) { if (reais[i].direction !== 'outbound') { ultLead = reais[i]; break; } }
   const ch = String(_iaSug.chave || '');
+  // 🔔 (v712) a sugestão de cobrança vale enquanto a última mensagem da conversa for a mesma de quando ela nasceu
+  if (/\|cobrar\|/.test(ch)) { const u = reais[reais.length - 1]; return !u || ch.indexOf(_iaSug.phone + '|' + u.id + '|cobrar|') !== 0; }
   if (ultLead && !/\|denovo$/.test(ch) && ch !== _iaSug.phone + '|' + ultLead.id) return true;
   // (v684) Ela (30/11): "Às vezes tem duas sugestões, se eu responder com uma própria ele apaga todas as sugestões,
   // deveria deixar pois às vezes eu uso uma delas depois da minha própria". Responder do meu jeito NÃO tira mais o
@@ -10279,7 +10313,7 @@ async function renderLeadPanel(phone){
   }
   const telShow = fmtPhoneBR(phone);
   const stageOpts = '<option value="">Sem etapa</option>' +
-    (pipelineStages||[]).map(s => `<option value="${s.id}" ${c.stage_id===s.id?'selected':''}>${escHtml(s.name)}</option>`).join('');
+    (pipelineStages||[]).map(s => `<option value="${s.id}" ${c.stage_id===s.id?'selected':''}>${escHtml(_etNome(s))}</option>`).join('');
   p.innerHTML = `
     <div class="lp-head">
       <div class="lp-avatar" style="${_avatarCor(c.name||phone)}">${escHtml((c.name||phone).charAt(0).toUpperCase())}</div>
@@ -10408,7 +10442,7 @@ function _chatEtapaPinta(){
     return;
   }
   const e = c.stage_id ? pipelineStages.find(s => String(s.id) === String(c.stage_id)) : null;
-  const html = e ? escHtml(e.name || 'Etapa') + ' <span class="ch">⌄</span>' : 'Sem etapa <span class="ch">⌄</span>';
+  const html = e ? escHtml(_etNome(e)) + ' <span class="ch">⌄</span>' : 'Sem etapa <span class="ch">⌄</span>';
   el.className = e ? '' : 'sem';
   if (el.innerHTML !== html) el.innerHTML = html;
 }
@@ -10419,7 +10453,7 @@ async function chatEtapaEscolhe(ev){
   const c = (allContacts || []).find(x => x.phone === fone);
   const atual = c ? String(c.stage_id || '') : '';
   const etapas = (pipelineStages || []).slice().sort((a, b) => (a.position || 0) - (b.position || 0));
-  const v = await vEscolha({ titulo: 'Etapa do pipeline', opcoes: etapas.map(e => ({ v: String(e.id), t: (String(e.id) === atual ? '✓ ' : '') + (e.name || 'Etapa') })).concat([{ v: '__sem__', t: (atual ? '' : '✓ ') + 'Sem etapa' }]) });
+  const v = await vEscolha({ titulo: 'Etapa do pipeline', opcoes: etapas.map(e => ({ v: String(e.id), t: (String(e.id) === atual ? '✓ ' : '') + _etNome(e) })).concat([{ v: '__sem__', t: (atual ? '' : '✓ ') + 'Sem etapa' }]) });
   if (v == null) return;
   const novo = v === '__sem__' ? '' : v;
   if (novo === atual) return;
@@ -13647,6 +13681,7 @@ async function sendMessage() {
       return;
     }
     markAsRead(_fone, true);
+    try { _vendasEnviou(_fone, { texto: savedMessage }); } catch (_) {} // 🧭 (v712)
     if (currentPhone !== _fone) return; // você já está em outra conversa: nada de redesenhar/rolar/disparar lá
     // O relógio vira ✓ NA HORA; a recarga troca pela definitiva no mesmo quadro (sem piscar)
     try { const tk = tempEl && tempEl.querySelector('.msg-ticks'); if (tk) { tk.innerHTML = TICK_ONE; tk.className = 'msg-ticks sent'; tk.title = ''; } } catch (_) {}
@@ -14515,7 +14550,7 @@ async function confirmMediaSend() {
     _respFoto = (i === 0) ? _resp : null;
     const r = await _sendOneFile(lista[i], i === lista.length - 1 ? caption : '', true, _lote ? { ..._lote, idx: i } : undefined, _alvo);
     _respFoto = null;
-    if (r && r.ok) { algumOk = true; if (r.el) previas.push({ el: r.el, mid: r.media_id || null }); }
+    if (r && r.ok) { algumOk = true; try { _vendasEnviou(_alvo.phone, { arquivo: lista[i] && lista[i].name }); } catch (_) {} if (r.el) previas.push({ el: r.el, mid: r.media_id || null }); }
   }
   if (algumOk) markAsRead(_alvo.phone, true); // só marca como lida se ALGO foi enviado de verdade — e a conversa DO ENVIO
   previas.forEach(p => { try {
@@ -15544,6 +15579,7 @@ function insertQRReply(index) {
   if (!r) return;
   const input = document.getElementById('msg-input');
   if (!input) return;
+  _vendasMarca(r); // 🧭 (v712) /lista, /lista_inss, /lista_siape: se ela ENVIAR, o lead entra em "Documentos"
   const texto = _qrVars(r.message || '');
   hideQRPopup();
   // Resposta COM anexo: abre a prévia do arquivo com o texto já como legenda.
@@ -15742,7 +15778,7 @@ function _sheetsLastTxt(l) {
   if (!l) return '';
   const q = l.quando ? new Date(l.quando).toLocaleString('pt-BR') : '';
   if (l.erro) return `Última tentativa ${q}: ${l.erro}`;
-  return `Última sincronização ${q} (${l.motivo}): ${l.linhas} linha(s) lidas, ${l.importados} lead(s) importado(s)${l.pulados ? ', ' + l.pulados + ' já existiam' : ''}${l.erros ? ', ' + l.erros + ' erro(s)' : ''}.`;
+  return `Última sincronização ${q} (${l.motivo}): ${l.linhas} linha(s) lidas, ${l.importados} lead(s) importado(s)${l.pulados ? ', ' + l.pulados + ' já existiam' : ''}${l.em_vendas ? ', ' + l.em_vendas + ' em Vendas (não mexidos)' : ''}${l.erros ? ', ' + l.erros + ' erro(s)' : ''}.`;
 }
 async function carregarSheetsStatus() {
   const robo = document.getElementById('cfg-sheets-robo'), st = document.getElementById('cfg-sheets-status');
@@ -15805,8 +15841,8 @@ async function preverSheets() {
     const r = await fetch(SERVER_URL + '/sheets/preview');
     const j = await r.json();
     if (!r.ok) throw new Error(j.error || 'falha');
-    const cor = { novo: '#00a884', existe: '#8696a0', invalido: '#ef4444', repetido: '#b45309' };
-    const rot = { novo: 'Novo', existe: 'Já existe', invalido: 'Telefone inválido', repetido: 'Repetido na planilha' };
+    const cor = { novo: '#00a884', existe: '#8696a0', invalido: '#ef4444', repetido: '#b45309', vendas: '#1557b0' };
+    const rot = { novo: 'Novo', existe: 'Já existe', invalido: 'Telefone inválido', repetido: 'Repetido na planilha', vendas: 'Em Vendas (não mexe)' }; // 🛡️ (v713)
     window._sheetsPrev = j;
     const linhas = (j.itens || []).map(it => `<tr class="${it.situacao === 'existe' ? 'sh-existe' : ''}" style="border-bottom:1px solid #f0f2f5;${it.situacao === 'existe' && j.ja_existem ? 'display:none' : ''}">
         <td style="padding:5px 6px;color:#8696a0;font-size:11px">${it.linha}</td>
@@ -15854,7 +15890,7 @@ function _sheetsProgressoHtml(p) {
       <div style="height:100%;width:${p.fase === 'lendo' ? 100 : pct}%;background:${p.fase === 'erro' ? '#ef4444' : '#00a884'};border-radius:8px;transition:width .4s ease;${p.fase === 'lendo' ? 'background-image:linear-gradient(45deg,rgba(255,255,255,.35) 25%,transparent 25%,transparent 50%,rgba(255,255,255,.35) 50%,rgba(255,255,255,.35) 75%,transparent 75%);background-size:28px 28px;animation:qrbar 1s linear infinite' : ''}"></div>
     </div>
     ${p.por_etapa && Object.keys(p.por_etapa).length ? `<div id="sheets-prog-etapas" style="font-size:12.5px;color:#131c20;margin-top:10px"><b>Por etapa:</b> ${Object.entries(p.por_etapa).sort((a, b) => b[1] - a[1]).map(([k, n]) => escHtml(k) + ' <b>' + n + '</b>').join(' · ')}</div>` : ''}
-    <div style="font-size:12px;color:#667781;margin-top:10px">${total ? pct + '%' : ''}${p.importados ? ' · <span style="color:#00a884;font-weight:600">' + p.importados + ' novo(s)</span>' : ''}${p.pulados ? ' · ' + p.pulados + ' já existiam' : ''}${p.erros ? ' · <span style="color:#ef4444">' + p.erros + ' erro(s)</span>' : ''}</div>
+    <div style="font-size:12px;color:#667781;margin-top:10px">${total ? pct + '%' : ''}${p.importados ? ' · <span style="color:#00a884;font-weight:600">' + p.importados + ' novo(s)</span>' : ''}${p.pulados ? ' · ' + p.pulados + ' já existiam' : ''}${p.em_vendas ? ' · ' + p.em_vendas + ' em Vendas (não mexidos)' : ''}${p.erros ? ' · <span style="color:#ef4444">' + p.erros + ' erro(s)</span>' : ''}</div>
     ${p.done && p.resultado && !p.resultado.ok ? `<div style="font-size:12.5px;color:#ef4444;margin-top:8px">${escHtml(p.resultado.erro || '')}</div>` : ''}
   </div>`;
 }
@@ -18412,7 +18448,7 @@ async function _abrirImportArquivo() {
   } catch(e) {}
   const stageSel = document.getElementById('import-stage');
   if (stageSel) stageSel.innerHTML = '<option value="">Nenhuma (sem etapa)</option>' +
-    (Array.isArray(pipelineStages) ? pipelineStages : []).map(s => `<option value="${s.id}">${escHtml(s.name)}</option>`).join('');
+    (Array.isArray(pipelineStages) ? pipelineStages : []).map(s => `<option value="${s.id}">${escHtml(_etNome(s))}</option>`).join('');
   if (stageSel) stageSel.onchange = _importRepintaResumo; // o "sem etapa → X" acompanha o menu
   importedContacts = [];
   document.getElementById('import-file').value = '';
@@ -18563,7 +18599,7 @@ async function confirmImport() {
     await loadContacts();
     const pe = data.por_etapa || {};
     const nomes = Object.entries(pe).map(([id, n]) => (((pipelineStages || []).find(s => String(s.id) === String(id)) || {}).name || (id === 'sem' ? 'sem etapa' : id)) + ': ' + n);
-    alert(`${data.count} leads importados com sucesso!` + (nomes.length ? '\n\nPor etapa:\n' + nomes.join('\n') : ''));
+    alert(`${data.count} leads importados com sucesso!` + (data.em_vendas ? `\n${data.em_vendas} já estão em Vendas Portabilidade e não foram mexidos.` : '') + (nomes.length ? '\n\nPor etapa:\n' + nomes.join('\n') : ''));
   } catch(e) { alert('Erro ao importar leads.'); }
 }
 
@@ -19735,6 +19771,114 @@ async function _enviaModelo(corpo, forcar) {
 
 // ── PIPELINE KANBAN ──
 let pipelineStages = [];
+// ── 🧭 (v712) DOIS PIPELINES NA MESMA TELA ──────────────────────────────────────────────────────────────────
+// Ela (14/12): "Quero criar, sem mexer no pipeline de disparo que já existe, um segundo pipeline chamado 'Vendas
+// Portabilidade'". O servidor devolve as etapas de Vendas marcadas (pipeline:'vendas'); a tela mostra UM pipeline por
+// vez. No disparo nada muda: as etapas de Vendas não viram coluna e o lead que está em Vendas não aparece nele
+// (um lead só tem uma etapa — ao entrar em Vendas ele sai do disparo). Conta sem etapas de Vendas: tudo como antes.
+let _pipeAtual = 'disparo', _pipeAtualLido = false, _vendasInfo = { leads: {} };
+function _pipeVendasIds() { const s = new Set(); (pipelineStages || []).forEach(e => { if (e && e.pipeline === 'vendas') s.add(e.id); }); return s; }
+function _pipeQual() { return (_pipeAtual === 'vendas' && (pipelineStages || []).some(e => e && e.pipeline === 'vendas')) ? 'vendas' : 'disparo'; }
+function _pipeEtapasDoQuadro() { const v = _pipeQual() === 'vendas'; return (pipelineStages || []).filter(e => e && ((e.pipeline === 'vendas') === v)); }
+function _pipeLeadsDoQuadro(cs) { const ids = _pipeVendasIds(); if (!ids.size) return cs || []; const v = _pipeQual() === 'vendas'; return (cs || []).filter(c => ids.has(c.stage_id) === v); }
+// nos seletores de etapa (mover, filtrar, etapa da conversa) as de Vendas vêm com o nome do pipeline na frente
+function _etNome(e) { return ((e && e.pipeline === 'vendas') ? 'Vendas ▸ ' : '') + ((e && e.name) || 'Etapa'); }
+function _pipeQualPinta() {
+  const cx = document.getElementById('pipe-qual'); if (!cx) return;
+  const tem = (pipelineStages || []).some(e => e && e.pipeline === 'vendas');
+  cx.style.display = tem ? 'flex' : 'none';
+  const q = _pipeQual();
+  document.getElementById('pq-disparo')?.classList.toggle('active', q === 'disparo');
+  document.getElementById('pq-vendas')?.classList.toggle('active', q === 'vendas');
+}
+function pipeEscolhe(q) {
+  q = q === 'vendas' ? 'vendas' : 'disparo';
+  if (q === _pipeAtual) return;
+  _pipeAtual = q;
+  try { localStorage.setItem(_uKey('vetra_pipe_qual'), q); } catch (_) {}
+  // o que estava marcado/filtrado era do OUTRO pipeline: não vale aqui
+  try { selectedLeads.clear(); updateBulkBar(); } catch (_) {}
+  try { const st = document.getElementById('pf-stage'); if (st) st.value = ''; } catch (_) {}
+  _pipeTeto = {}; _pipeListaTeto = 0;
+  try { const bd = document.getElementById('kanban-board'); if (bd) bd.scrollLeft = 0; } catch (_) {}
+  renderKanban();
+  if (q === 'vendas') _vendasCarrega().then(mudou => { if (mudou && _pipeQual() === 'vendas') renderKanban(); });
+}
+async function _vendasCarrega() {
+  try {
+    const r = await fetch(SERVER_URL + '/vendas');
+    const d = r.ok ? await r.json() : null;
+    if (d && d.ligado && d.leads && typeof d.leads === 'object') { _vendasInfo = d; _vendasLidoEm = Date.now(); return true; }
+  } catch (_) {}
+  return false;
+}
+// 🔔 "Se o cliente não mandar os dados, no dia seguinte a IA sugere a cobrança" (ela, 14/12). A sugestão normal só nasce
+// quando o LEAD fala; aqui é o contrário — ele ficou calado. Vale quando o servidor marcou o lead ("cobrar") e a última
+// mensagem da conversa é dela, de um dia anterior (cobrou hoje → não sugere de novo). Só sugere: quem envia é ela.
+let _vendasLidoEm = 0;
+function _vendasRevalida() {
+  if (Date.now() - _vendasLidoEm < 10 * 60000) return;
+  _vendasLidoEm = Date.now();
+  _vendasCarrega().then(ok => { try { if (ok && currentPhone) _iaSugAvalia(currentPhone, currentMessages); } catch (_) {} });
+}
+function _vendasCobraHoje(fone, ult) {
+  try {
+    const i = _vendasInfo && _vendasInfo.leads && _vendasInfo.leads[fone];
+    if (!i || !i.cobrar || !ult || ult.direction !== 'outbound') return false;
+    const c = (allContacts || []).find(x => x.phone === fone);
+    if (!c || !_vendasInfo.etapas || c.stage_id !== _vendasInfo.etapas.documentos) return false;
+    const q = parseUTC(ult.timestamp);
+    return !!q && new Date(q).toDateString() !== new Date().toDateString();
+  } catch (_) { return false; }
+}
+// o cartão na etapa "Documentos": qual lista vale (INSS ou SIAPE) e se ela já foi enviada
+function _vendasChip(c) {
+  if (_pipeAtual !== 'vendas' || !c || !c.stage_id) return '';
+  const e = (pipelineStages || []).find(s => s.id === c.stage_id);
+  if (!e || e.pipeline !== 'vendas' || e.chave !== 'documentos') return '';
+  const i = (_vendasInfo && _vendasInfo.leads && _vendasInfo.leads[c.phone]) || {};
+  const conv = (i.conv === 'INSS' || i.conv === 'SIAPE') ? i.conv : '';
+  const pode = !conv || i.fonte === 'escolha' || i.fonte === 'lista enviada';
+  const quando = i.listaEm ? new Date(i.listaEm).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : '';
+  const dica = !conv ? 'Este lead não tem etiqueta INSS nem SIAPE. Toque para escolher o convênio.' : (pode ? 'Toque para trocar o convênio' : 'Convênio pela ' + (i.fonte || 'etiqueta') + ' do lead');
+  return `<div class="vd-linha"><span class="vd-chip ${conv ? 'vd-' + conv.toLowerCase() : 'vd-sem'}${pode ? ' vd-pode' : ''}" title="${escHtml(dica)}"${pode ? ` onclick="vendasConvEscolhe(event,'${_jsAttr(c.phone)}')"` : ''}>${conv ? 'Lista ' + conv : 'Sem convênio — escolher'}</span>${i.cobrar ? '<span class="vd-chip vd-cobrar" title="A lista foi enviada e o cliente não mandou nada desde então. Abra a conversa: a IA sugere a cobrança (só vai se você enviar).">cobrar hoje</span>' : ''}<span class="vd-quando">${quando ? 'lista enviada em ' + quando : 'lista ainda não enviada'}</span></div>`;
+}
+async function vendasConvEscolhe(ev, fone) {
+  try { if (ev) { ev.stopPropagation(); ev.preventDefault(); } } catch (_) {}
+  const v = await vEscolha({ titulo: 'Convênio deste lead', texto: 'Qual lista de documentos vale para ele?', opcoes: [{ v: 'INSS', t: 'INSS' }, { v: 'SIAPE', t: 'SIAPE' }] });
+  if (v !== 'INSS' && v !== 'SIAPE') return;
+  try {
+    const r = await fetch(SERVER_URL + '/vendas/convenio', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone: fone, conv: v }) });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || ('HTTP ' + r.status));
+    _vendasInfo.leads = _vendasInfo.leads || {};
+    _vendasInfo.leads[fone] = Object.assign({}, _vendasInfo.leads[fone] || {}, { conv: v, fonte: 'escolha' });
+    renderKanban();
+  } catch (e) { showToast('Não consegui guardar o convênio: ' + (e.message || e), 'err'); }
+}
+// ela ENVIOU uma resposta rápida de lista (/lista, /lista_inss, /lista_siape): o lead entra em "Documentos".
+// A marca nasce ao escolher a rápida e só vale se o que saiu foi mesmo o texto/arquivo dela, na mesma conversa.
+let _vendasPend = null;
+function _vendasMarca(r) {
+  try {
+    const t = String((r && r.title) || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/^\//, '').trim();
+    if (!currentPhone || !/^lista([ _-]?(inss|siape))?$/.test(t)) return;
+    _vendasPend = { phone: currentPhone, atalho: t, texto: String(_qrVars(r.message || '') || '').trim(), arquivo: r.media_url ? String(r.media_name || 'arquivo') : '', ts: Date.now() };
+  } catch (_) {}
+}
+function _vendasEnviou(fone, o) {
+  const p = _vendasPend;
+  if (!p || p.phone !== fone || Date.now() - p.ts > 15 * 60000) return;
+  const bate = p.arquivo ? (!!o && o.arquivo === p.arquivo) : (!!p.texto && !!o && String(o.texto || '').includes(p.texto));
+  if (!bate) return;
+  _vendasPend = null;
+  fetch(SERVER_URL + '/vendas/entrou', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone: fone, atalho: p.atalho }) })
+    .then(r => r.ok ? r.json() : null).then(d => {
+      if (!d || !d.stage_id) return;
+      [allContacts, pipelineContacts].forEach(l => { const c = (Array.isArray(l) ? l : []).find(x => x.phone === fone || x.phone === d.phone); if (!c) return; c.stage_id = d.stage_id; if (d.etiqueta) { if (!Array.isArray(c.tags)) c.tags = []; if (!c.tags.includes(d.etiqueta)) c.tags.push(d.etiqueta); } });
+      try { if (currentPhone === fone) _chatEtapaPinta(); } catch (_) {}
+      if (d.moveu) showToast('Lead na etapa Documentos (Vendas Portabilidade)');
+    }).catch(() => {});
+}
 let pipelineContacts = [];
 let dragPhone = null;
 
@@ -19781,6 +19925,8 @@ async function loadPipeline() {
       const ac = _porFone.get(pc.phone);
       if (ac) pc.tags = ac.tags;
     });
+    if (!_pipeAtualLido) { _pipeAtualLido = true; try { if (localStorage.getItem(_uKey('vetra_pipe_qual')) === 'vendas') _pipeAtual = 'vendas'; } catch (_) {} } // 🧭 (v712) volta no pipeline em que ela estava
+    if (pipelineStages.some(s => s && s.pipeline === 'vendas')) _vendasCarrega().then(mudou => { if (mudou && _pipeQual() === 'vendas') renderKanban(); });
     _pipeEstadoRestaura(); // o app recarregou no meio? ticados e filtro voltam
     renderKanban(); // respeita o filtro que está marcado (antes voltava a lista inteira com o filtro ainda marcado)
   } catch(e) {
@@ -20520,9 +20666,11 @@ function setPipelineView(v) {
 }
 function renderPipelineWith(contacts) {
   // Contador de leads (respeita os filtros ativos; mostra o total quando sem filtro)
+  contacts = _pipeLeadsDoQuadro(contacts); // 🧭 (v712) só os leads do pipeline que está na tela
+  try { _pipeQualPinta(); } catch (_) {}
   const pc = document.getElementById('pipeline-count');
   if (pc) {
-    const n = contacts.length, tot = pipelineContacts.length;
+    const n = contacts.length, tot = _pipeLeadsDoQuadro(pipelineContacts).length;
     pc.textContent = !_pipelineCarregou ? 'Carregando…' : (n === tot ? `${tot} lead${tot === 1 ? '' : 's'}` : `${n} de ${tot} leads`);
   }
   const isList = pipelineView === 'list';
@@ -20629,7 +20777,7 @@ function _pipeEstadoRestaura() {
     if (g.filtros && g.filtros['pf-stage']) { // as etapas só entram no seletor quando o painel abre: garante as opções
       const stSel = document.getElementById('pf-stage');
       if (stSel && !Array.from(stSel.options).some(o => o.value === g.filtros['pf-stage']))
-        stSel.innerHTML = '<option value="">Todas as etapas</option>' + (pipelineStages || []).map(st => `<option value="${st.id}">${escHtml(st.name)}</option>`).join('') + '<option value="__none__">Sem etapa</option>';
+        stSel.innerHTML = '<option value="">Todas as etapas</option>' + (pipelineStages || []).map(st => `<option value="${st.id}">${escHtml(_etNome(st))}</option>`).join('') + '<option value="__none__">Sem etapa</option>';
     }
     Object.keys(g.filtros || {}).forEach(id => { const el = document.getElementById(id); if (el) el.value = g.filtros[id]; });
     _xBuscaAtualiza('pf-name');
@@ -20686,7 +20834,8 @@ function renderKanbanWith(contacts) {
 
   // Agrupa contatos por stage
   const byStage = {};
-  pipelineStages.forEach(s => byStage[s.id] = []);
+  const _vendasQ = _pipeQual() === 'vendas', _etapasQ = _pipeEtapasDoQuadro(); // 🧭 (v712) as colunas são as do pipeline escolhido
+  _etapasQ.forEach(s => byStage[s.id] = []);
   byStage['__none__'] = [];
   contacts.forEach(c => {
     const sid = c.stage_id || '__none__';
@@ -20698,9 +20847,10 @@ function renderKanbanWith(contacts) {
   board.innerHTML = '';
 
   // Coluna "Sem status" (leads sem stage)
-  const allStages = [
+  // em Vendas não existe "Sem status" (quem não está numa etapa de Vendas é do disparo) e as 6 etapas são fixas
+  const allStages = _vendasQ ? _etapasQ.map(s => ({ ...s, fixed: true })) : [
     { id: '__none__', name: 'Sem status', fixed: true },
-    ...pipelineStages
+    ..._etapasQ
   ];
 
   allStages.forEach(stage => {
@@ -20802,7 +20952,7 @@ function renderKanbanWith(contacts) {
   addBtn.className = 'kanban-add-col';
   addBtn.innerHTML = '+ Nova coluna';
   addBtn.onclick = addStage;
-  board.appendChild(addBtn);
+  if (!_vendasQ) board.appendChild(addBtn); // 🧭 (v712) as etapas de Vendas são fixas: sem "+ Nova coluna"
 }
 
 // Abre a conversa de um lead a partir do card do Pipeline
@@ -20827,6 +20977,7 @@ function cardHTML(c) {
           <div class="kanban-card-name">${_leadSemNome(c) ? '<span style="color:#8696a0;font-weight:500">Sem nome</span>' : escHtml(c.name)}</div>
           <div class="kanban-card-phone">${formatPhone(c.phone)}</div>
           ${tags ? `<div style="display:flex;flex-wrap:wrap;gap:3px;margin-top:5px">${tags}</div>` : ''}
+          ${_vendasChip(c)}
           ${date ? `<div class="kanban-card-date"><i class=ic-calendar></i> ${date}</div>` : ''}
         </div>
       </div>
@@ -21171,7 +21322,7 @@ function updateBulkBar() {
     const sel = document.getElementById('bulk-stage-sel');
     if (sel) {
       sel.innerHTML = '<option value="">↪ Mover para...</option>' +
-        pipelineStages.map(s => `<option value="${s.id}">${s.name}</option>`).join('');
+        pipelineStages.map(s => `<option value="${s.id}">${escHtml(_etNome(s))}</option>`).join('');
     }
   } else {
     bar.classList.remove('visible');
@@ -21436,8 +21587,8 @@ async function togglePipelineFilter() {
     if (stSel) {
       const cur = stSel.value;
       stSel.innerHTML = '<option value="">Todas as etapas</option>' +
-        (pipelineStages || []).map(s => `<option value="${s.id}">${escHtml(s.name)}</option>`).join('') +
-        '<option value="__none__">Sem etapa</option>';
+        _pipeEtapasDoQuadro().map(s => `<option value="${s.id}">${escHtml(s.name)}</option>`).join('') +
+        (_pipeQual() === 'vendas' ? '' : '<option value="__none__">Sem etapa</option>');
       stSel.value = cur;
     }
     // Contas de WhatsApp (copia do seletor principal)
