@@ -2805,7 +2805,7 @@ window.addEventListener('load', initAuth);
 <div id="faixa-parada" style="display:none;background:#c0392b;color:#fff;font-size:13px;font-weight:700;padding:7px 14px;text-align:center;position:relative;z-index:50">⛔ PARADA GERAL: bots e gotejamento parados <span id="faixa-parada-desde" style="font-weight:500"></span> — nada é enviado. <button onclick="paradaGeral(false)" style="margin-left:10px;background:#fff;color:#c0392b;border:0;border-radius:12px;padding:3px 12px;font-weight:700;cursor:pointer;font-family:inherit">▶ Retomar</button></div>
 <!-- TOPBAR -->
 <div id="topbar">
-  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v716</span></h1>
+  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v717</span></h1>
   <span id="server-status"><span id="server-dot"></span><span id="server-url-label">não conectado</span></span>
   <button id="btn-push" onclick="enablePushNotifications()" title="Receber notificações de novas mensagens"
     style="display:none;background:#fff;color:#00806a;border:1px solid #00a884;border-radius:14px;font-weight:600;padding:4px 10px;font-size:12px"><i class=ic-bell></i> Ativar avisos</button>
@@ -3716,7 +3716,7 @@ window.addEventListener('load', initAuth);
     <label style="display:flex;align-items:center;gap:6px;color:#131c20;font-size:13px;cursor:pointer">
       <input type="checkbox" id="bot-active-check" checked /> Ativo
     </label>
-    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v716</span>
+    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v717</span>
     <button class="btn-secondary" onclick="organizeBot()" title="Reorganizar os nós automaticamente" style="margin-left:auto">Organizar</button>
     <button class="btn-primary" onclick="saveBotFlow()">Salvar</button>
   </div>
@@ -3790,7 +3790,7 @@ window.addEventListener('unhandledrejection', function (ev) {
 
 // ── ATUALIZAÇÃO AUTOMÁTICA: o app confere a cada 30s se há versão nova
 // publicada (version.txt) e se ATUALIZA SOZINHO — sem recarregar na mão.
-const APP_VER = 716;
+const APP_VER = 717;
 async function _checkAppUpdate() {
   try {
     const r = await fetch('/version.txt?_t=' + Date.now(), { cache: 'no-store' });
@@ -6109,11 +6109,22 @@ function _iaSugParecida(a, b) {
   const uniao = tx.size + ty.size - comum;
   return tx.size >= 3 && ty.size >= 3 && comum / uniao >= 0.8;
 }
+// 🤫 (v717) Ela (15/12): "Se a última mensagem da conversa for minha e o lead ainda não respondeu, não mostre sugestão."
+// (caso Zilair: ela mandou o texto fora do cartão e o cartão continuou mostrando o mesmo texto). Exceções aprovadas: a
+// cobrança de Documentos / retomada de Sem resposta (chave "|cobrar|", só de outro dia) e o cumprimento da conversa nova;
+// e o cartão que ela ESTÁ usando: a última mensagem saiu DO CARTÃO e sobrou outro item (ex.: "Está bem" + bot).
+function _iaSugMinhaUltima(chave) {
+  const reais = (currentMessages || []).filter(m => m && m.type !== 'note'); const ult = reais[reais.length - 1];
+  if (!ult || ult.direction !== 'outbound') return false;
+  if (/\|(cobrar|nova)\|/.test(String(chave || ''))) return false;
+  if (_iaSug && _iaSug.phone === currentPhone && _iaSug.chave === chave && _iaSug.ultimaDoCartao) return false;
+  return true;
+}
 function _iaSugPinta() {
   const bar = document.getElementById('ia-sug-bar'); if (!bar) return;
-  if (!_iaSug || _iaSug.phone !== currentPhone || _iaSug.fechado || !_iaSugSobrou() || _iaSugVelha()) {
+  if (!_iaSug || _iaSug.phone !== currentPhone || _iaSug.fechado || !_iaSugSobrou() || _iaSugVelha() || _iaSugMinhaUltima(_iaSug.chave)) {
     // ⚡ (v715) sendo pensada agora: "pensando…" (até 40 s)
-    if (_iaSugPensando && _iaSugPensando.phone === currentPhone && Date.now() - _iaSugPensando.t < 40000 && _iaSugAtiva() && !(_iaSug && _iaSug.phone === currentPhone && _iaSug.fechado)) {
+    if (_iaSugPensando && _iaSugPensando.phone === currentPhone && Date.now() - _iaSugPensando.t < 40000 && _iaSugAtiva() && !(_iaSug && _iaSug.phone === currentPhone && _iaSug.fechado) && !_iaSugMinhaUltima(_iaSugPensando.chave)) {
       bar.innerHTML = '<div class="ia-sug-cab"><span>✨ Sugestão</span><small>pensando…</small></div>'; bar.style.display = 'flex'; return;
     }
     // sem sugestão para a última fala do lead: cartão curto com o motivo e o ↻ (some quando eu respondo)
@@ -6187,6 +6198,7 @@ function _iaSugAprende(texto, phone) {
   if (usou) _iaSug.usadas.add(_iaSug.noCampo);
   // (v684) respondi do meu jeito: as sugestões continuam na tela — menos a que é praticamente o que acabei de mandar
   else { try { _iaSug.itens.forEach((s, i) => { if (s && s.tipo === 'texto' && !_iaSug.usadas.has(i) && _iaSugParecida(s.texto, texto)) _iaSug.usadas.add(i); }); } catch (_) {} }
+  _iaSug.ultimaDoCartao = usou; // 🤫 (v717) a última mensagem dela saiu do cartão? (só assim o que sobrou continua à mão)
   _iaSug.noCampo = null;
   // a memória guarda "[rapida: /x]" / "[bot: Y]" (não o texto) — é assim que a IA aprende a sugerir a rápida certa
   if (it && it.tipo === 'rapida') texto = '[rapida: /' + it.atalho + ']';
