@@ -716,6 +716,8 @@ function _telaCel() { try { return window.matchMedia(_Q_TELA_CEL).matches; } cat
   .vd-chip.vd-pode { cursor: pointer; }
   .vd-chip.vd-cobrar { background: #fde8e8; color: #b42318; border-color: #f5b5b0; }
   .vd-chip.vd-pode:hover { filter: brightness(.96); }
+  .vd-chip.vd-bancos { background: #f0f2f5; color: #3b4a54; border-color: #d1d7db; font-weight: 600; }
+  body.dark .vd-chip.vd-bancos { background: #202c33; color: #d1d7db; border-color: #2a3942; }
   .vd-quando { font-size: 10.5px; color: #8696a0; }
   @media (max-width: 768px) { #pipe-qual { order: 9; width: 100%; } #pipe-qual .pq-btn { flex: 1; padding: 8px 6px; font-size: 13px; } }
   /* Visão em LISTA do pipeline */
@@ -2803,7 +2805,7 @@ window.addEventListener('load', initAuth);
 <div id="faixa-parada" style="display:none;background:#c0392b;color:#fff;font-size:13px;font-weight:700;padding:7px 14px;text-align:center;position:relative;z-index:50">⛔ PARADA GERAL: bots e gotejamento parados <span id="faixa-parada-desde" style="font-weight:500"></span> — nada é enviado. <button onclick="paradaGeral(false)" style="margin-left:10px;background:#fff;color:#c0392b;border:0;border-radius:12px;padding:3px 12px;font-weight:700;cursor:pointer;font-family:inherit">▶ Retomar</button></div>
 <!-- TOPBAR -->
 <div id="topbar">
-  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v715</span></h1>
+  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v716</span></h1>
   <span id="server-status"><span id="server-dot"></span><span id="server-url-label">não conectado</span></span>
   <button id="btn-push" onclick="enablePushNotifications()" title="Receber notificações de novas mensagens"
     style="display:none;background:#fff;color:#00806a;border:1px solid #00a884;border-radius:14px;font-weight:600;padding:4px 10px;font-size:12px"><i class=ic-bell></i> Ativar avisos</button>
@@ -3714,7 +3716,7 @@ window.addEventListener('load', initAuth);
     <label style="display:flex;align-items:center;gap:6px;color:#131c20;font-size:13px;cursor:pointer">
       <input type="checkbox" id="bot-active-check" checked /> Ativo
     </label>
-    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v715</span>
+    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v716</span>
     <button class="btn-secondary" onclick="organizeBot()" title="Reorganizar os nós automaticamente" style="margin-left:auto">Organizar</button>
     <button class="btn-primary" onclick="saveBotFlow()">Salvar</button>
   </div>
@@ -3788,7 +3790,7 @@ window.addEventListener('unhandledrejection', function (ev) {
 
 // ── ATUALIZAÇÃO AUTOMÁTICA: o app confere a cada 30s se há versão nova
 // publicada (version.txt) e se ATUALIZA SOZINHO — sem recarregar na mão.
-const APP_VER = 715;
+const APP_VER = 716;
 async function _checkAppUpdate() {
   try {
     const r = await fetch('/version.txt?_t=' + Date.now(), { cache: 'no-store' });
@@ -19866,6 +19868,15 @@ function _vendasChip(c) {
     const i2 = (_vendasInfo && _vendasInfo.leads && _vendasInfo.leads[c.phone]) || {};
     const de = (pipelineStages || []).find(s => s.pipeline === 'vendas' && s.chave === i2.antesSR);
     return `<div class="vd-linha"><span class="vd-chip vd-sem" title="O cliente não responde. Se ele responder, volta sozinho para a etapa de onde saiu.">parado há ${Number(i2.parado) || 0} dia${Number(i2.parado) === 1 ? '' : 's'}</span>${i2.cobrar ? '<span class="vd-chip vd-cobrar" title="Abra a conversa: a IA sugere uma mensagem para retomar (só vai se você enviar).">retomar hoje</span>' : ''}${de ? `<span class="vd-quando">saiu de ${escHtml(de.name)}</span>` : ''}</div>`;
+  }
+  if (e && e.pipeline === 'vendas' && e.chave !== 'documentos') { // 🏦🏦 (v716) os bancos das propostas do lead (o atual por último)
+    const i3 = (_vendasInfo && _vendasInfo.leads && _vendasInfo.leads[c.phone]) || {};
+    const bs = (Array.isArray(i3.bancos) ? i3.bancos : []).filter(x => x && x.banco);
+    if (!bs.length) return '';
+    const dd = t => t ? new Date(t).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : '';
+    const ord = bs.slice().sort((x, y) => (x.atual ? 1 : 0) - (y.atual ? 1 : 0) || (x.em || 0) - (y.em || 0));
+    const txt = ord.map(x => escHtml(x.banco) + (dd(x.em) ? ' ' + dd(x.em) : '') + (x.atual && bs.length > 1 ? ' (atual)' : '')).join(' · ');
+    return `<div class="vd-linha"><span class="vd-chip vd-bancos" title="Bancos das propostas deste lead, com a data do último link de aceite de cada um. A etapa e a sugestão da IA seguem o atual.">${txt}</span></div>`;
   }
   if (!e || e.pipeline !== 'vendas' || e.chave !== 'documentos') return '';
   const i = (_vendasInfo && _vendasInfo.leads && _vendasInfo.leads[c.phone]) || {};
