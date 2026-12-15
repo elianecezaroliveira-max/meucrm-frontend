@@ -2803,7 +2803,7 @@ window.addEventListener('load', initAuth);
 <div id="faixa-parada" style="display:none;background:#c0392b;color:#fff;font-size:13px;font-weight:700;padding:7px 14px;text-align:center;position:relative;z-index:50">⛔ PARADA GERAL: bots e gotejamento parados <span id="faixa-parada-desde" style="font-weight:500"></span> — nada é enviado. <button onclick="paradaGeral(false)" style="margin-left:10px;background:#fff;color:#c0392b;border:0;border-radius:12px;padding:3px 12px;font-weight:700;cursor:pointer;font-family:inherit">▶ Retomar</button></div>
 <!-- TOPBAR -->
 <div id="topbar">
-  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v714</span></h1>
+  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v715</span></h1>
   <span id="server-status"><span id="server-dot"></span><span id="server-url-label">não conectado</span></span>
   <button id="btn-push" onclick="enablePushNotifications()" title="Receber notificações de novas mensagens"
     style="display:none;background:#fff;color:#00806a;border:1px solid #00a884;border-radius:14px;font-weight:600;padding:4px 10px;font-size:12px"><i class=ic-bell></i> Ativar avisos</button>
@@ -3714,7 +3714,7 @@ window.addEventListener('load', initAuth);
     <label style="display:flex;align-items:center;gap:6px;color:#131c20;font-size:13px;cursor:pointer">
       <input type="checkbox" id="bot-active-check" checked /> Ativo
     </label>
-    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v714</span>
+    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v715</span>
     <button class="btn-secondary" onclick="organizeBot()" title="Reorganizar os nós automaticamente" style="margin-left:auto">Organizar</button>
     <button class="btn-primary" onclick="saveBotFlow()">Salvar</button>
   </div>
@@ -3788,7 +3788,7 @@ window.addEventListener('unhandledrejection', function (ev) {
 
 // ── ATUALIZAÇÃO AUTOMÁTICA: o app confere a cada 30s se há versão nova
 // publicada (version.txt) e se ATUALIZA SOZINHO — sem recarregar na mão.
-const APP_VER = 714;
+const APP_VER = 715;
 async function _checkAppUpdate() {
   try {
     const r = await fetch('/version.txt?_t=' + Date.now(), { cache: 'no-store' });
@@ -6012,15 +6012,21 @@ function _iaSugAvalia(phone, msgs) {
   try { const quando = parseUTC(ult.timestamp); if (quando && Date.now() - quando > 15000) _folga = 0; } catch (_) {}
   _iaSugTimer = setTimeout(() => _iaSugPede(phone, chave, false), _folga);
 }
+let _iaSugPensando = null; // ⚡ (v715) { phone, chave, t }: a sugestão desta conversa está sendo pensada agora
 async function _iaSugPede(phone, chave, forcar) {
   // o lead falou DE NOVO: a sugestão da fala anterior já não serve (e o aprendizado dela já fechou)
   if (_iaSug && _iaSug.phone === phone && _iaSug.chave !== chave) _iaSug = null;
+  // ⚡ (v715) Ela (15/12): "A parte das sugestões demora para aparecer assim que eu abro a conversa". Enquanto a sugestão
+  // vem, o cartão já aparece com "pensando…" (antes só no ↻): ela sabe que vem, e não fica uma área vazia.
+  _iaSugPensando = { phone, chave, t: Date.now() };
   if (forcar) { const b = document.getElementById('ia-sug-bar'); if (b) { b.style.display = 'flex'; b.innerHTML = '<div class="ia-sug-cab"><span>✨ Sugestão</span><small>pensando…</small></div>'; } }
+  else { try { _iaSugPinta(); } catch (_) {} }
   let d = null;
   try {
     const r = await fetch(SERVER_URL + '/ia/sugerir', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone, forcar: !!forcar }) });
     d = r.ok ? await r.json() : null;
   } catch (_) { d = null; }
+  if (_iaSugPensando && _iaSugPensando.chave === chave) _iaSugPensando = null;
   if (!d || !Array.isArray(d.mensagens) || (!d.mensagens.length && !(Array.isArray(d.itens) && d.itens.length))) {
     // Falhou (sem resposta, servidor fora, erro da IA)? A fala do lead volta a ficar "não pedida":
     // o próximo desenho da conversa pede de novo (antes ficava marcada como feita e a sugestão
@@ -6104,6 +6110,10 @@ function _iaSugParecida(a, b) {
 function _iaSugPinta() {
   const bar = document.getElementById('ia-sug-bar'); if (!bar) return;
   if (!_iaSug || _iaSug.phone !== currentPhone || _iaSug.fechado || !_iaSugSobrou() || _iaSugVelha()) {
+    // ⚡ (v715) sendo pensada agora: "pensando…" (até 40 s)
+    if (_iaSugPensando && _iaSugPensando.phone === currentPhone && Date.now() - _iaSugPensando.t < 40000 && _iaSugAtiva() && !(_iaSug && _iaSug.phone === currentPhone && _iaSug.fechado)) {
+      bar.innerHTML = '<div class="ia-sug-cab"><span>✨ Sugestão</span><small>pensando…</small></div>'; bar.style.display = 'flex'; return;
+    }
     // sem sugestão para a última fala do lead: cartão curto com o motivo e o ↻ (some quando eu respondo)
     const reais = (currentMessages || []).filter(m => m && m.type !== 'note'); const ult = reais[reais.length - 1];
     if (_iaSugVazia && _iaSugVazia.phone === currentPhone && ult && ult.direction !== 'outbound' && _iaSugVazia.chave === currentPhone + '|' + ult.id && _iaSugAtiva()) {
@@ -19843,7 +19853,7 @@ function _vendasCobraHoje(fone, ult) {
     const i = _vendasInfo && _vendasInfo.leads && _vendasInfo.leads[fone];
     if (!i || !i.cobrar || !ult || ult.direction !== 'outbound') return false;
     const c = (allContacts || []).find(x => x.phone === fone);
-    if (!c || !_vendasInfo.etapas || c.stage_id !== _vendasInfo.etapas.documentos) return false;
+    if (!c || !_vendasInfo.etapas || (c.stage_id !== _vendasInfo.etapas.documentos && c.stage_id !== _vendasInfo.etapas.sem_resposta)) return false; // 🧭 (v715) + Sem resposta
     const q = parseUTC(ult.timestamp);
     return !!q && new Date(q).toDateString() !== new Date().toDateString();
   } catch (_) { return false; }
@@ -19852,6 +19862,11 @@ function _vendasCobraHoje(fone, ult) {
 function _vendasChip(c) {
   if (_pipeAtual !== 'vendas' || !c || !c.stage_id) return '';
   const e = (pipelineStages || []).find(s => s.id === c.stage_id);
+  if (e && e.pipeline === 'vendas' && e.chave === 'sem_resposta') { // 🧭 (v715)
+    const i2 = (_vendasInfo && _vendasInfo.leads && _vendasInfo.leads[c.phone]) || {};
+    const de = (pipelineStages || []).find(s => s.pipeline === 'vendas' && s.chave === i2.antesSR);
+    return `<div class="vd-linha"><span class="vd-chip vd-sem" title="O cliente não responde. Se ele responder, volta sozinho para a etapa de onde saiu.">parado há ${Number(i2.parado) || 0} dia${Number(i2.parado) === 1 ? '' : 's'}</span>${i2.cobrar ? '<span class="vd-chip vd-cobrar" title="Abra a conversa: a IA sugere uma mensagem para retomar (só vai se você enviar).">retomar hoje</span>' : ''}${de ? `<span class="vd-quando">saiu de ${escHtml(de.name)}</span>` : ''}</div>`;
+  }
   if (!e || e.pipeline !== 'vendas' || e.chave !== 'documentos') return '';
   const i = (_vendasInfo && _vendasInfo.leads && _vendasInfo.leads[c.phone]) || {};
   const conv = (i.conv === 'INSS' || i.conv === 'SIAPE') ? i.conv : '';
@@ -19878,7 +19893,7 @@ let _vendasPend = null;
 function _vendasMarca(r) {
   try {
     const t = String((r && r.title) || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/^\//, '').trim();
-    if (!currentPhone || !/^lista([ _-]?(inss|siape))?$/.test(t)) return;
+    if (!currentPhone || !/^(lista([ _-]?(inss|siape))?|simulacao|podemos|maior|disposicao)$/.test(t)) return; // 🧭 (v715) rápidas que movem o lead em Vendas
     _vendasPend = { phone: currentPhone, atalho: t, texto: String(_qrVars(r.message || '') || '').trim(), arquivo: r.media_url ? String(r.media_name || 'arquivo') : '', ts: Date.now() };
   } catch (_) {}
 }
@@ -19893,7 +19908,7 @@ function _vendasEnviou(fone, o) {
       if (!d || !d.stage_id) return;
       [allContacts, pipelineContacts].forEach(l => { const c = (Array.isArray(l) ? l : []).find(x => x.phone === fone || x.phone === d.phone); if (!c) return; c.stage_id = d.stage_id; if (d.etiqueta) { if (!Array.isArray(c.tags)) c.tags = []; if (!c.tags.includes(d.etiqueta)) c.tags.push(d.etiqueta); } });
       try { if (currentPhone === fone) _chatEtapaPinta(); } catch (_) {}
-      if (d.moveu) showToast('Lead na etapa Documentos (Vendas Portabilidade)');
+      if (d.moveu) { const _e = (pipelineStages || []).find(s => s.id === d.stage_id); showToast('Lead na etapa ' + ((_e && _e.name) || 'de Vendas') + ' (Vendas Portabilidade)'); }
     }).catch(() => {});
 }
 let pipelineContacts = [];
