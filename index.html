@@ -225,6 +225,12 @@ function _telaCel() { try { return window.matchMedia(_Q_TELA_CEL).matches; } cat
     #chat-etapa:not(:empty) { display: inline-flex; align-items: center; gap: 4px; margin-top: 2px; max-width: 100%; padding: 1px 9px 1px 10px; border-radius: 12px; font-size: 12px; font-weight: 600; line-height: 18px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: #d9f0fb; color: #1a6d8f; }
     #chat-etapa.sem { background: #eef1f3; color: #8696a0; font-weight: 500; }
     #chat-etapa .ch { font-size: 10px; opacity: .8; }
+    /* 📱 (v719) Ela (16/12, print do iPhone): "some o nome do cliente". O bloco do nome era centralizado POR CIMA do
+       cabeçalho (posição absoluta, contando a faixa da barra de status): com nome + etapa + o aviso de 2 linhas do
+       WhatsApp do PC ele ficava mais alto que o cabeçalho, e o nome subia para baixo do relógio. Agora o bloco ocupa o
+       meio do cabeçalho (que cresce junto) e o aviso fica numa linha só, com "…". */
+    #chat-header .info { position: static; transform: none; flex: 1 1 auto; min-width: 0; max-width: none; text-align: center; }
+    #chat-header .info .phone { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   }
   body.dark #chat-etapa { background: #1f3a47; color: #9fd8ee; }
   body.dark #chat-etapa.sem { background: #2a3942; color: #8696a0; }
@@ -2808,7 +2814,7 @@ window.addEventListener('load', initAuth);
 <div id="faixa-parada" style="display:none;background:#c0392b;color:#fff;font-size:13px;font-weight:700;padding:7px 14px;text-align:center;position:relative;z-index:50">⛔ PARADA GERAL: bots e gotejamento parados <span id="faixa-parada-desde" style="font-weight:500"></span> — nada é enviado. <button onclick="paradaGeral(false)" style="margin-left:10px;background:#fff;color:#c0392b;border:0;border-radius:12px;padding:3px 12px;font-weight:700;cursor:pointer;font-family:inherit">▶ Retomar</button></div>
 <!-- TOPBAR -->
 <div id="topbar">
-  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v718</span></h1>
+  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v719</span></h1>
   <span id="server-status"><span id="server-dot"></span><span id="server-url-label">não conectado</span></span>
   <button id="btn-push" onclick="enablePushNotifications()" title="Receber notificações de novas mensagens"
     style="display:none;background:#fff;color:#00806a;border:1px solid #00a884;border-radius:14px;font-weight:600;padding:4px 10px;font-size:12px"><i class=ic-bell></i> Ativar avisos</button>
@@ -3719,7 +3725,7 @@ window.addEventListener('load', initAuth);
     <label style="display:flex;align-items:center;gap:6px;color:#131c20;font-size:13px;cursor:pointer">
       <input type="checkbox" id="bot-active-check" checked /> Ativo
     </label>
-    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v718</span>
+    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v719</span>
     <button class="btn-secondary" onclick="organizeBot()" title="Reorganizar os nós automaticamente" style="margin-left:auto">Organizar</button>
     <button class="btn-primary" onclick="saveBotFlow()">Salvar</button>
   </div>
@@ -3793,7 +3799,7 @@ window.addEventListener('unhandledrejection', function (ev) {
 
 // ── ATUALIZAÇÃO AUTOMÁTICA: o app confere a cada 30s se há versão nova
 // publicada (version.txt) e se ATUALIZA SOZINHO — sem recarregar na mão.
-const APP_VER = 718;
+const APP_VER = 719;
 async function _checkAppUpdate() {
   try {
     const r = await fetch('/version.txt?_t=' + Date.now(), { cache: 'no-store' });
@@ -11225,8 +11231,13 @@ function _ensurePresenceWatch() {
       // conversas ficou cortada na metade com o teclado já fechado — o iOS não avisou (resize) a altura cheia
       // de volta e o corpo ficou preso na altura do teclado. Sem campo em foco não existe teclado aberto.
       const tecladoAberto = (fullH - vv.height) > 60 && editavelEmFoco();
+      if (!tecladoAberto && window._kbEstim && editavelEmFoco()) return; // ⌨️ (v719) teclado por cima sem a área visível encolher: vale a estimativa
       const dH = prevH - vv.height; prevH = vv.height;
       document.body.style.height = tecladoAberto ? (vv.height + 'px') : '';
+      // ⌨️ (v719) Ela (16/12, print do iPhone): "clico no teclado e não aparece o que eu estou digitando". O body encolhia,
+      // mas o #layout (onde ficam as mensagens e o campo) seguia com 100dvh e o campo ficava atrás do teclado.
+      window._vvCheio = fullH;
+      if (tecladoAberto) document.documentElement.style.setProperty('--appH', vv.height + 'px'); else document.documentElement.style.removeProperty('--appH');
       if (!tecladoAberto) document.body.style.transform = ''; // teclado fechou: sem compensação
       // Teclado aberto = a folga de baixo do rodapé some (o teclado já encosta nele)
       document.body.classList.toggle('kb-open', tecladoAberto);
@@ -11239,7 +11250,7 @@ function _ensurePresenceWatch() {
   window.addEventListener('resize', fitH);
   window.addEventListener('orientationchange', () => { fullH = 0; fitH(); }); // girou: reaprende
   // campo perdeu o foco (teclado fechando): confere de novo em seguida, mesmo que o iOS não avise
-  document.addEventListener('focusout', () => { setTimeout(fitH, 250); setTimeout(fitH, 900); }, true);
+  document.addEventListener('focusout', () => { setTimeout(() => { if (!editavelEmFoco()) window._kbEstim = false; fitH(); }, 250); setTimeout(fitH, 900); }, true);
   // rede de segurança: corpo preso na altura do teclado sem nenhum campo em foco → solta
   setInterval(() => { if (document.body.style.height && !editavelEmFoco()) fitH(); }, 1000);
   document.addEventListener('visibilitychange', fitH);
@@ -11263,8 +11274,38 @@ function _ensurePresenceWatch() {
   window.visualViewport.addEventListener('scroll', () => { pin(); requestAnimationFrame(pin); });
   window._pinTopo = pin;
   window.addEventListener('scroll', pin, { passive: true });
+  // ⌨️ (v719) Ela (16/12, print do iPhone com iOS 26): "clico no teclado e não aparece o que eu estou digitando" — o teclado
+  // abriu POR CIMA e a área visível não encolheu (nenhum aviso de tamanho), então o campo ficou atrás do teclado. Depois
+  // de abrir o campo, confere: se a área visível não encolheu, o app passa a ocupar a parte de cima da tela (estimativa
+  // do teclado do iPhone, 46% da tela) até o campo perder o foco. E manda as medidas para o servidor (uma vez a cada
+  // 5 min) para conferir o que o iPhone informou.
+  const ehIPhone = /iPhone|iPod/.test(navigator.userAgent || '');
+  function confereTeclado(etapa) {
+    const vv = window.visualViewport, el = document.activeElement;
+    const noCampo = !!el && el.id === 'msg-input' && mob();
+    const encolheu = (fullH - vv.height) > 60;
+    if (noCampo && ehIPhone && !encolheu) {
+      const h = Math.round(Math.max(fullH, window.innerHeight) * 0.54);
+      window._kbEstim = true;
+      document.body.style.height = h + 'px'; document.documentElement.style.setProperty('--appH', h + 'px'); document.body.classList.add('kb-open');
+      const a = document.getElementById('messages-area'); if (a) a.scrollTop = a.scrollHeight;
+    } else if (window._kbEstim && (!noCampo || encolheu)) { window._kbEstim = false; fitH(); }
+    if (etapa && noCampo) _diagTeclado(etapa, { estimado: !!window._kbEstim, encolheu, fullH: Math.round(fullH) });
+  }
+  document.addEventListener('focusin', e => { if (e.target && e.target.id === 'msg-input' && mob()) { setTimeout(() => confereTeclado(''), 450); setTimeout(() => confereTeclado('1s'), 1000); } }, true);
+  window._confereTeclado = confereTeclado;
   fitH();
 })();
+let _diagTecladoT = 0;
+function _diagTeclado(etapa, extra) {
+  try {
+    if (Date.now() - _diagTecladoT < 5 * 60000) return; _diagTecladoT = Date.now();
+    const vv = window.visualViewport || {}, r = id => { const e = document.getElementById(id); return e ? Math.round(e.getBoundingClientRect().bottom) : null; };
+    const pr = document.createElement('div'); pr.style.cssText = 'position:fixed;top:0;height:100dvh;width:1px;visibility:hidden'; document.body.appendChild(pr); const dvh = Math.round(pr.getBoundingClientRect().height); pr.remove();
+    const d = Object.assign({ etapa, app: APP_VER, ios: ((navigator.userAgent || '').match(/OS (\d+[_\d]*)/) || [])[1] || '', standalone: !!navigator.standalone, ih: window.innerHeight, vvh: Math.round(vv.height || 0), vvTop: Math.round(vv.offsetTop || 0), sy: Math.round(window.scrollY), dvh, body: document.body.style.height || '', appH: document.documentElement.style.getPropertyValue('--appH') || '', campo: r('msg-input'), barra: r('input-area'), tela: screen.height }, extra || {});
+    fetch(SERVER_URL + '/diag/tela', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) }).catch(() => {});
+  } catch (_) {}
+}
 
 // Quando o rodapé (campo de mensagem, prévia de resposta, ferramentas) CRESCE,
 // as mensagens sobem o mesmo tanto — o texto que você digita nunca cobre a conversa.
@@ -15469,17 +15510,19 @@ if (window.visualViewport) {
   };
   const _fitToKeyboard = () => {
     const vv = window.visualViewport;
-    const diff = window.innerHeight - vv.height;
+    // (v719) no iOS 26 a janela (innerHeight) encolhe junto com o teclado: compara também com a maior altura já vista
+    if (vv.height > (window._vvCheio || 0)) window._vvCheio = vv.height;
+    const diff = Math.max(window.innerHeight, window._vvCheio || 0) - vv.height;
     // Teclado aberto (diferença grande e sem zoom): app passa a ocupar só o espaço visível
     // (v669) …e só com um campo em foco: sem isso o app ficava preso na altura do teclado depois de ele fechar
     // (o iPhone nem sempre avisa) e sobrava uma faixa branca embaixo da lista de conversas
-    if (diff > 100 && vv.scale === 1 && _campoEmFoco()) {
+    if (diff > 60 && vv.scale === 1 && _campoEmFoco()) {
       document.documentElement.style.setProperty('--appH', vv.height + 'px');
       window.scrollTo(0, 0); // impede o iOS de "empurrar" a página
       // Mantém a conversa colada no fim ao abrir o teclado
       const area = document.getElementById('messages-area');
       if (area && area.scrollHeight - area.scrollTop - area.clientHeight < 160) area.scrollTop = area.scrollHeight;
-    } else {
+    } else if (!window._kbEstim) {
       document.documentElement.style.removeProperty('--appH');
     }
     _qrReposition();
