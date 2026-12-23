@@ -2817,7 +2817,7 @@ window.addEventListener('load', initAuth);
 <div id="faixa-parada" style="display:none;background:#c0392b;color:#fff;font-size:13px;font-weight:700;padding:7px 14px;text-align:center;position:relative;z-index:50">⛔ PARADA GERAL: bots e gotejamento parados <span id="faixa-parada-desde" style="font-weight:500"></span> — nada é enviado. <button onclick="paradaGeral(false)" style="margin-left:10px;background:#fff;color:#c0392b;border:0;border-radius:12px;padding:3px 12px;font-weight:700;cursor:pointer;font-family:inherit">▶ Retomar</button></div>
 <!-- TOPBAR -->
 <div id="topbar">
-  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v720</span></h1>
+  <h1>FILAZ <span id="app-ver-badge" style="font-size:10px;font-weight:600;color:#8696a0;vertical-align:super" title="Versão do app" onclick="toggleDiag()">v721</span></h1>
   <span id="server-status"><span id="server-dot"></span><span id="server-url-label">não conectado</span></span>
   <button id="btn-push" onclick="enablePushNotifications()" title="Receber notificações de novas mensagens"
     style="display:none;background:#fff;color:#00806a;border:1px solid #00a884;border-radius:14px;font-weight:600;padding:4px 10px;font-size:12px"><i class=ic-bell></i> Ativar avisos</button>
@@ -3728,7 +3728,7 @@ window.addEventListener('load', initAuth);
     <label style="display:flex;align-items:center;gap:6px;color:#131c20;font-size:13px;cursor:pointer">
       <input type="checkbox" id="bot-active-check" checked /> Ativo
     </label>
-    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v720</span>
+    <span style="font-size:10px;color:#8696a0;font-weight:700" title="Versão do editor">v721</span>
     <button class="btn-secondary" onclick="organizeBot()" title="Reorganizar os nós automaticamente" style="margin-left:auto">Organizar</button>
     <button class="btn-primary" onclick="saveBotFlow()">Salvar</button>
   </div>
@@ -3802,7 +3802,7 @@ window.addEventListener('unhandledrejection', function (ev) {
 
 // ── ATUALIZAÇÃO AUTOMÁTICA: o app confere a cada 30s se há versão nova
 // publicada (version.txt) e se ATUALIZA SOZINHO — sem recarregar na mão.
-const APP_VER = 720;
+const APP_VER = 721;
 async function _checkAppUpdate() {
   try {
     const r = await fetch('/version.txt?_t=' + Date.now(), { cache: 'no-store' });
@@ -6124,7 +6124,7 @@ function _iaSugParecida(a, b) {
 // 🤫 (v717) Ela (15/12): "Se a última mensagem da conversa for minha e o lead ainda não respondeu, não mostre sugestão."
 // (caso Zilair: ela mandou o texto fora do cartão e o cartão continuou mostrando o mesmo texto). Exceções aprovadas: a
 // cobrança de Documentos / retomada de Sem resposta (chave "|cobrar|", só de outro dia) e o cumprimento da conversa nova;
-// e o cartão que ela ESTÁ usando: a última mensagem saiu DO CARTÃO e sobrou outro item (ex.: "Está bem" + bot).
+// e o cartão que ela ESTÁ usando: já usou um item dele e sobrou outro (ex.: /dia, "Está bem" escrito por ela, e o bot — v721).
 function _iaSugMinhaUltima(chave) {
   const reais = (currentMessages || []).filter(m => m && m.type !== 'note'); const ult = reais[reais.length - 1];
   if (!ult || ult.direction !== 'outbound') return false;
@@ -6210,12 +6210,17 @@ function _iaSugAprende(texto, phone) {
   if (usou) _iaSug.usadas.add(_iaSug.noCampo);
   // (v684) respondi do meu jeito: as sugestões continuam na tela — menos a que é praticamente o que acabei de mandar
   else { try { _iaSug.itens.forEach((s, i) => { if (s && s.tipo === 'texto' && !_iaSug.usadas.has(i) && _iaSugParecida(s.texto, texto)) _iaSug.usadas.add(i); }); } catch (_) {} }
-  _iaSug.ultimaDoCartao = usou; // 🤫 (v717) a última mensagem dela saiu do cartão? (só assim o que sobrou continua à mão)
   _iaSug.noCampo = null;
   // a memória guarda "[rapida: /x]" / "[bot: Y]" (não o texto) — é assim que a IA aprende a sugerir a rápida certa
   if (it && it.tipo === 'rapida') texto = '[rapida: /' + it.atalho + ']';
   else if (it && it.tipo === 'bot') texto = '[bot: ' + it.nome + ']';
   else { try { const r = (quickReplies || []).find(r => r.message && _qrVars(r.message).trim() === String(texto).trim()); if (r) texto = '[rapida: /' + String(r.title).toLowerCase() + ']'; } catch (_) {} } // texto igual a uma rápida (usou o "/")
+  // 🤝 (v721) Ela (22/12, caso Moacir): "Saiu a sugestão que eu iria usar na sequência" — usou o /dia do cartão, escreveu
+  // "Está bem" e o cartão saiu levando o bot LISTA SIAPE, que era o próximo. Se ela usou ALGUM item do cartão (tocando
+  // nele ou mandando a mesma rápida pelo "/"), o que sobrou fica à mão até o lead falar, mesmo que ela escreva outra
+  // coisa no meio. Só respondendo tudo por conta própria o cartão sai (caso Zilair, v717).
+  let _i = -1; if (!usou) { const _r = String(texto).toLowerCase(); _i = /^\[rapida: /.test(_r) ? _iaSug.msgs.findIndex((m, i) => !_iaSug.usadas.has(i) && String(m).toLowerCase() === _r) : -1; if (_i >= 0) _iaSug.usadas.add(_i); }
+  _iaSug.ultimaDoCartao = !!_iaSug.ultimaDoCartao || usou || _i >= 0;
   _iaSug.enviadas.push(texto);
   _iaSugPinta();
   const corpo = { phone, chave: _iaSug.chave, sugerido: _iaSug.msgs, enviado: _iaSug.enviadas.slice(), usou: _iaSug.enviadas.some(t => _iaSug.msgs.includes(t)) || usou, lead: _iaSug.lead, contexto: _iaSug.contexto };
